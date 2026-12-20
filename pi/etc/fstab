@@ -1,0 +1,2 @@
+PARTUUID=f4e39ffd-02	/	ext4	defaults	0	1
+PARTUUID=f4e39ffd-01	/boot/firmware	vfat	defaults	0	1

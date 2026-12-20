@@ -1,0 +1,22 @@
+# colcon
+build/
+install/
+log/
+
+# python
+__pycache__/
+*.pyc
+
+# editor / OS
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+.DS_Store
+
+# rahasia — jangan pernah commit
+*.key
+*.pem
+.env
+network-config
+user-data
