@@ -78,3 +78,57 @@ Catatan semua perubahan sistem. Format: tanggal, apa yang diubah, perintah, veri
 - `uname -r` = 6.8.0-1068-raspi; root = /dev/sda2; tidak ada reboot-required; tidak ada unit gagal
 - Kipas: 7475 rpm, pwm=255 pada uptime 0 menit; trip 10/55/65/72 °C
 - `throttled=0x0`
+
+---
+
+## 2026-12-21 — Tugas 2: ROS2 Jazzy (deb resmi), tooling, workspace, zram
+
+### 2.1 Perbaikan sumber apt Ubuntu
+- Masalah: image Ubuntu dari Raspberry Pi Imager hanya punya suite `noble` + `noble-security` → paket `-dev` bentrok versi (unmet dependencies) saat simulasi instal ROS.
+- Perbaikan: `/etc/apt/sources.list.d/ubuntu.sources`: `Suites: noble` → `Suites: noble noble-updates noble-backports` (backup: `/root/ubuntu.sources.bak`).
+- `apt full-upgrade` dari noble-updates: 45 paket, tidak perlu reboot.
+
+### 2.2 Repo ROS2 (metode resmi docs.ros.org)
+- Paket `ros2-apt-source` 1.3.0~noble dari GitHub ros-infrastructure → `/etc/apt/sources.list.d/ros2.sources` (http://packages.ros.org/ros2/ubuntu noble main).
+- Catatan deprecated: metode lama `apt-key` / keyring manual tidak dipakai lagi.
+
+### 2.3 Paket terpasang (`--no-install-recommends`)
+| Paket | Versi |
+|---|---|
+| ros-jazzy-ros-base | 0.11.0-1noble.20261106 |
+| ros-dev-tools (colcon, rosdep, vcstool) | 1.0.3 |
+| ros-jazzy-demo-nodes-cpp / -py | 0.33.11 |
+| ros-jazzy-navigation2 | 1.3.14 |
+| ros-jazzy-nav2-bringup | 1.3.14 |
+| ros-jazzy-slam-toolbox | 2.8.5 |
+| ros-jazzy-robot-localization | 3.8.4 |
+| ros-jazzy-foxglove-bridge | 3.6.3 |
+- Tahap 1: 1014 paket (499 MB). Tahap 2 `nav2-bringup`: simulasi 304 paket, unduh 141 MB, +743 MB disk (< batas 1,5 GB → diinstal). Ikut terpasang: Gazebo (gz-*-vendor), ros_gz, rviz libs, Qt5/QML, nav2_minimal_tb3/tb4_sim — tidak dijalankan, hanya pustaka.
+- RMW: default `rmw_fastrtps_cpp`. `ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET` (default Jazzy; `ROS_LOCALHOST_ONLY` deprecated). `ROS_DOMAIN_ID` belum diset (default 0).
+- Disk: 6,9 GB terpakai dari 117 GB.
+
+### 2.4 rosdep
+- `sudo rosdep init` → `/etc/ros/rosdep/sources.list.d/20-default.list`; `rosdep update --rosdistro jazzy` OK.
+
+### 2.5 Workspace `~/sabda_ws`
+- `~/sabda_ws` = clone repo GitHub publik `asadbahauddin/sabda-sb01` (HTTPS, read-only di Pi; push dilakukan dari laptop).
+- `colcon build` (workspace kosong) OK → `install/`.
+- `~/.bashrc` (backup `~/.bashrc.bak-ros`) ditambah blok `# >>> SABDA ROS2 >>>` (salinan: `pi/home/bashrc-sabda.snippet`).
+
+### 2.6 Verifikasi
+- `ros2 doctor`: **All 5 checks passed** (ada UserWarning "versi lebih baru" dari indeks rosdistro — info saja, bukan error).
+- talker (C++) → listener (Python): 5 pesan "I heard: [Hello World: N]" diterima.
+- Shell interaktif baru: `ROS_DISTRO=jazzy`, 37 paket nav2/slam/localization/foxglove terdeteksi.
+
+### 2.7 tmux + zram (tanpa swap file)
+- `tmux` 3.4, `systemd-zram-generator`.
+- `/etc/systemd/zram-generator.conf`: `zram-size = ram / 2`, `compression-algorithm = zstd`, `swap-priority = 100`.
+- Verifikasi: `/dev/zram0` 3,9 GB zstd [SWAP] prio 100, service active; tidak ada `/swapfile`, tidak ada swap di fstab.
+- Rollback: `sudo rm /etc/systemd/zram-generator.conf && sudo systemctl daemon-reload && sudo swapoff /dev/zram0`.
+
+### 2.8 YDLIDAR X2 — dicek, BELUM diinstal
+- Tidak ada di apt (`apt-cache search ydlidar` kosong) → harus build dari source.
+- `YDLIDAR/YDLidar-SDK`: aktif (push 2026-12-16), tag terakhir v1.0.4 → build CMake, install ke `/usr/local`.
+- `YDLIDAR/ydlidar_ros2_driver`: branch `master` & `humble`, belum ada branch jazzy. Build di Jazzy gagal tanpa patch — lihat PR #66 (C++17, deklarasi parameter bertipe eksplisit, launch file, QoS) dan issue #72/#54/#47 yang belum di-merge.
+- `params/X2.yaml` tersedia (baudrate 115200, lidar_type 1, isSingleChannel true, support_motor_dtr true, frequency 10 Hz, range 0,1–12 m).
+- Rencana (menunggu persetujuan): build SDK v1.0.4 → clone driver ke `src/` + terapkan patch PR #66 → udev rule CP2102 (`/dev/ydlidar`) → uji `/scan`.
