@@ -1,1 +1,1 @@
-console=serial0,115200 multipath=off dwc_otg.lpm_enable=0 console=tty1 root=PARTUUID=f4e39ffd-02 rootfstype=ext4 rootwait fixrtc cfg80211.ieee80211_regdom=ID ds=nocloud;i=rpi-imager-1796771059530
+multipath=off dwc_otg.lpm_enable=0 console=tty1 root=PARTUUID=f4e39ffd-02 rootfstype=ext4 rootwait fixrtc cfg80211.ieee80211_regdom=ID ds=nocloud;i=rpi-imager-1796771059530

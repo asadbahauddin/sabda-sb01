@@ -132,3 +132,36 @@ Catatan semua perubahan sistem. Format: tanggal, apa yang diubah, perintah, veri
 - `YDLIDAR/ydlidar_ros2_driver`: branch `master` & `humble`, belum ada branch jazzy. Build di Jazzy gagal tanpa patch — lihat PR #66 (C++17, deklarasi parameter bertipe eksplisit, launch file, QoS) dan issue #72/#54/#47 yang belum di-merge.
 - `params/X2.yaml` tersedia (baudrate 115200, lidar_type 1, isSingleChannel true, support_motor_dtr true, frequency 10 Hz, range 0,1–12 m).
 - Rencana (menunggu persetujuan): build SDK v1.0.4 → clone driver ke `src/` + terapkan patch PR #66 → udev rule CP2102 (`/dev/ydlidar`) → uji `/scan`.
+
+---
+
+## 2026-12-24 — Pi mati sendiri: penyebab & perbaikan (UART GPIO14/15 dibebaskan)
+
+**Gejala:** Pi kadang mati/reboot sendiri. IP sempat berganti `.90` → `.89` (DHCP hotspot).
+
+**Diagnosis (read-only):**
+- Daya aman: `EXT5V_V=5.14 V`, `3V3_SYS=3.33 V`, `throttled=0x0`, suhu 29,6 °C.
+- `journalctl --list-boots`: sesi boot berakhir mendadak 03:47, 03:53:53, 03:58:10.
+- Log kernel penuh `sysrq: HELP ...` tepat sebelum tiap sesi berakhir (03:46:15, 03:53:24–53, 03:58:10). Waktunya bersamaan dengan flash/reset STM32.
+- Penyebab: firmware Pi mengubah `console=serial0,115200` menjadi `console=ttyAMA0,115200` = **GPIO14/15, yang di PCB tersambung ke USART1 STM32**. Data biner/BREAK dari STM32 (230400 baud) masuk ke serial console dan diterjemahkan sebagai Magic SysRq. Di Ubuntu `kernel.sysrq=176` mengizinkan reboot (`b`) dan power-off (`o`).
+
+**Perbaikan (disetujui user):**
+1. `/boot/firmware/cmdline.txt`: hapus `console=serial0,115200 ` (backup `cmdline.txt.bak-uart`). Tidak menyentuh `root=PARTUUID=f4e39ffd-02`.
+2. `sudo systemctl mask --now serial-getty@ttyAMA0.service` (login serial tidak lagi membalas ke STM32).
+3. WiFi power saving dimatikan: `apt install iw` + unit `/etc/systemd/system/wifi-powersave-off.service` (`iw dev wlan0 set power_save off`), enabled.
+4. `apt install python3-serial` (pyserial 3.5).
+5. Reboot.
+
+**Verifikasi setelah reboot:**
+- `/proc/cmdline` hanya `console=tty1`; `/dev/ttyAMA0` grup `dialout` (user `asad` anggota dialout); getty `masked`.
+- `iw dev wlan0 get power_save` → `off`; `throttled=0x0`; internet OK (ping 1.1.1.1).
+- Uji UART read-only (tanpa kirim perintah) di `/dev/ttyAMA0` 230400: 3 s → 150 frame ENCODER (50 Hz) + 30 frame STATUS (10 Hz), **0 CRC error**, flag FAILSAFE (benar, belum ada perintah).
+
+**Rollback:** `sudo cp /boot/firmware/cmdline.txt.bak-uart /boot/firmware/cmdline.txt`; `sudo systemctl unmask serial-getty@ttyAMA0`; `sudo systemctl disable wifi-powersave-off`.
+
+Catatan: Pi juga dipantau beberapa hari ke depan. Kalau masih mati sendiri tanpa jejak sysrq, cek kabel/adaptor daya (`vcgencmd get_throttled`, `pmic_read_adc EXT5V_V`).
+
+## 2026-12-24 — Firmware STM32 tahap 1 di-flash
+- Nucleo-F446RE via ST-LINK (SN …2932), catu U5V. Backup flash lama 512 KB disimpan di laptop (scratchpad).
+- `STM32_Programmer_CLI -w build/sabda_stm32.elf -v -rst` → verified. Log USART2: `clock HSE 180000000 Hz`, failsafe aktif.
+- Catatan: ST-LINK membaca tegangan target 2,91 V (normal ±3,3 V) — cek pin 3V3 dengan multimeter.
