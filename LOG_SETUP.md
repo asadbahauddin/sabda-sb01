@@ -165,3 +165,10 @@ Catatan: Pi juga dipantau beberapa hari ke depan. Kalau masih mati sendiri tanpa
 - Nucleo-F446RE via ST-LINK (SN …2932), catu U5V. Backup flash lama 512 KB disimpan di laptop (scratchpad).
 - `STM32_Programmer_CLI -w build/sabda_stm32.elf -v -rst` → verified. Log USART2: `clock HSE 180000000 Hz`, failsafe aktif.
 - Catatan: ST-LINK membaca tegangan target 2,91 V (normal ±3,3 V) — cek pin 3V3 dengan multimeter.
+
+## 2026-12-24 — Tailscale (alamat tetap untuk web & SSH)
+- Repo resmi: `/usr/share/keyrings/tailscale-archive-keyring.gpg` + `/etc/apt/sources.list.d/tailscale.list` (`pkgs.tailscale.com/stable/ubuntu noble main`).
+- `apt install tailscale` → versi 1.106.6; `tailscaled` active + enabled.
+- `tailscale up --hostname=sabda` → login oleh user sendiri lewat link → `Success.`
+- Hasil: IP Tailscale **100.65.43.47**, MagicDNS `sabda` (`sabda.<tailnet>.ts.net`). Key expiry 2027-06-21 (disarankan dinonaktifkan di admin console).
+- Akses: `ssh asad@sabda`, web nanti `http://sabda:8080`. Perangkat klien (HP/laptop) harus memasang Tailscale dengan akun yang sama.
