@@ -190,3 +190,13 @@ Catatan: Pi juga dipantau beberapa hari ke depan. Kalau masih mati sendiri tanpa
 - `make flash-pi` diuji: `Programming Finished / Verified OK`, log USART2 lewat `/dev/ttyACM0` di Pi menampilkan boot `clock HSE 180000000 Hz`.
 - udev `/etc/udev/rules.d/99-ydlidar.rules` ditambah CH340 1a86:7523 → `/dev/ydlidar` (user memakai USB-TTL CH340 untuk LIDAR).
 - Uji LIDAR: driver connect OK, tetapi **0 byte data** (timeout → "Device Failed"). Dugaan: LIDAR tanpa daya (VCC dari rail 5V PCB), TX/RX tertukar, atau pin motor tidak tersambung. Menunggu info wiring.
+
+## 2026-12-24 — Web uji & kalibrasi v0.1 + stm32_bridge
+- `apt install python3-fastapi (0.101.0) python3-uvicorn (0.27.1) python3-websockets (10.4)` — repo resmi Ubuntu noble.
+- Paket baru di `src/`: `stm32_bridge` (UART `/dev/ttyAMA0` 230400 → `/imu/*`, `/ultrasonic/*`, `/encoder/ticks`, `/stm32/status`; heartbeat 20 Hz) dan `sabda_web` (FastAPI + rclpy, port 8080). Modul protokol dipindah dari `tools/` ke `src/stm32_bridge/stm32_bridge/sabda_proto.py` (tes 12/12 OK).
+- Password web: `~/.config/sabda_web/password` (acak, dir 700, file 600, **tidak di repo**).
+- Jalankan: `ros2 launch sabda_web web.launch.py` (sementara manual, `nohup setsid`, PID di `/tmp/web.pid`). Akses: `http://sabda:8080` (Tailscale) atau `http://<IP LAN>:8080`.
+- Verifikasi: `/` tanpa sesi → 307 ke `/login`; password salah → 401; benar → 200 + cookie HttpOnly SameSite=Strict; `/static/..%2Fpackage.xml` → 404. Dari laptop via Tailscale `http://sabda:8080/login` → 200. WebSocket mengirim kesehatan Pi (32 °C, kipas 7568 rpm, throttled 0x0), status STM32, encoder, ultrasonic. `/encoder/ticks` 50 Hz, `/ultrasonic/*` 9,8 Hz.
+- Perbaikan: method `handle` di bridge bentrok dengan `rclpy.Node.handle` (crash) → `on_frame`; rclpy menelan SIGTERM sehingga web tidak bisa dihentikan → `rclpy.init(signal_handler_options=NO)`, uji SIGTERM OK.
+- **Masalah terbuka:** STM32 tetap FAILSAFE. Pi TX sudah mengirim 10.010 byte (`/proc/tty/driver/ttyAMA`), STM32 `rx_frames=0`, `crc_errors=0` → jalur **GPIO14 (TX Pi, pin 8) → PA10 (CN10-33)** tidak tersambung / putus. Arah STM32 → Pi normal.
+- BNO055: daya modul terputus (info user) → I2C2 scan 0 perangkat.
