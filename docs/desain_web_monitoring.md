@@ -1,174 +1,177 @@
-# Desain Web Monitoring & Kontrol — Robot SABDA (SB-01)
+# Desain Web Uji & Kalibrasi — Robot SABDA (SB-01)
 
-Status: **DRAF — menunggu jawaban pertanyaan terbuka (bagian 6) sebelum coding.**
-Tanggal: 2026-12-21
+Status: **DRAF v2 — menunggu jawaban pertanyaan terbuka (bagian 9) sebelum coding.**
+Revisi: 2026-12-24 (v2: fokus ke alat uji & kalibrasi developer; v1: 2026-12-21)
 
 ---
 
-## 1. Kebutuhan
+## 1. Tujuan & ruang lingkup
+Web dipakai **developer** (bukan operator/staf) untuk:
+1. **Kalibrasi servo pan-tilt kamera**
+2. **Uji motor** bertahap (roda diangkat dulu, lalu di lantai)
+3. **Uji sensor**: nilai mentah BNO055 dan 5 ultrasonic
+4. **Uji speaker**: robot mengeluarkan suara
+5. Monitoring pendukung: posisi di peta, scan LIDAR, kamera, perintah suara terakhir, log (`/rosout` + pipeline suara)
+6. Kirim robot ke ruangan tujuan (uji navigasi)
 
-| Kategori | Item |
+Di luar lingkup:
+- **Tegangan aki**: tidak dimonitor, karena robot sudah punya LVD (low voltage disconnect) di hardware.
+- **Saklar lampu**: relay lampu tidak dikontrol software.
+- **Uji mic**: tidak diperlukan.
+
+## 2. Keputusan yang sudah disepakati
+| Hal | Keputusan |
 |---|---|
-| Monitoring | Tegangan aki, 5 ultrasonic, posisi robot di peta, scan LIDAR, kamera, perintah suara terakhir (transkrip + JSON intent), log |
-| Kontrol | Teleop (maju/mundur/belok), EMERGENCY STOP, pilih ruangan tujuan, saklar lampu |
-| Akses | LAN, nanti via Tailscale |
-| Keselamatan | Berhenti otomatis jika koneksi web putus / tidak ada perintah > 0,5 s (deadman). STM32 punya failsafe 200 ms |
-
-Batasan penting: Pi 5 juga menjalankan Nav2 + AMCL + EKF + faster-whisper + Qwen2.5 1.5B. **Beban web harus sekecil mungkin**, terutama saat inferensi suara.
+| Arsitektur | FastAPI + rclpy (gateway sendiri) + HTML/JS tanpa build step; `foxglove_bridge` hanya untuk debugging |
+| Pengguna | Developer, satu login password operator |
+| Navigasi otonom saat web putus | **Lanjut** (deadman hanya untuk teleop/uji motor) |
+| E-STOP fisik | Sudah ada |
+| Kamera | Satu kamera USB, dipakai juga untuk AprilTag; dipasang di pan-tilt servo |
+| Ruangan tujuan | 4: Asisten Lab, Pak Kuasairi, Pak Umam, Pak Fuad |
+| Kecepatan maks teleop | 0,2 m/s, 0,8 rad/s |
+| Log | `/rosout` + log pipeline suara |
+| Penyimpanan kalibrasi | **Flash STM32** |
+| Link Pi–STM32 | UART TX/RX (STM32 USART1 PA9/PA10) |
 
 ---
 
-## 2. Perbandingan arsitektur
+## 3. Arsitektur
+```
+ Browser (laptop developer)                 Raspberry Pi 5 (ROS2 Jazzy)
+┌────────────────────────┐ HTTP/WS/MJPEG ┌──────────────────────────────────────────┐
+│ Tab: Dashboard         │◄─────────────►│ sabda_web (rclpy + FastAPI)  :8080        │
+│      Uji Motor         │               │  ├ watchdog deadman per sesi (0,5 s)      │
+│      Servo Pan-Tilt    │               │  ├ whitelist perintah, batas kecepatan    │
+│      Sensor            │               │  └ cache telemetri → WS (laju tetap)      │
+│      Speaker           │               │        │                                  │
+│      Navigasi & Log    │               │  twist_mux ─► /cmd_vel ─┐                 │
+└────────────────────────┘               │  sabda_audio (speaker)  │                 │
+                                         │  stm32_bridge ◄─────────┴── UART ──► STM32│
+                                         └──────────────────────────────────────────┘
+```
+Alasan memilih arsitektur ini (dari perbandingan v1) tetap berlaku: beban CPU terkendali (Pi juga menjalankan Whisper + LLM), API sempit lebih aman, dan deadman bisa diimplementasikan di server.
 
-> Angka CPU/RAM adalah **perkiraan awal** (berdasarkan cara kerja masing-masing: C++ passthrough vs serialisasi JSON di Python). Akan **diukur** di Pi (`top`/`pidstat`) sebelum keputusan final dicatat di skripsi.
+---
 
-| Kriteria | A. Foxglove + `foxglove_bridge` | B. `rosbridge_suite` + web custom (roslibjs) | C. FastAPI + rclpy (gateway sendiri) + web custom |
+## 4. Halaman & fitur
+
+### 4.1 Dashboard
+- Peta, pose robot, dan scan LIDAR (overlay di peta)
+- Kamera MJPEG (≤ 10 fps, 640×480)
+- Status koneksi STM32 (heartbeat, failsafe aktif/tidak), status E-STOP
+- Perintah suara terakhir: transkrip + JSON intent + latensi
+
+### 4.2 Uji Motor — 3 tahap (roda diangkat), lalu uji lantai
+| Tahap | Tujuan | Kontrol di web | Data ditampilkan |
 |---|---|---|---|
-| Cara kerja | Bridge C++ meneruskan pesan CDR mentah via WebSocket; UI = aplikasi Foxglove | Bridge Python mengubah setiap pesan ROS ↔ JSON; browser bicara "bahasa ROS" | Node rclpy berlangganan topic yang perlu saja, meringkas data, menyajikan REST + WebSocket + MJPEG |
-| CPU Pi (perkiraan) | Rendah (~3–8 % 1 core); tak ada konversi | Tinggi untuk scan/peta/kamera (JSON + base64), bisa 30–60 % 1 core | Sedang & terkendali (~10–20 % 1 core); scan di-decimate, peta dikirim sekali sebagai PNG, kamera MJPEG passthrough |
-| RAM (perkiraan) | ~30–60 MB | ~80–150 MB | ~70–120 MB |
-| Bandwidth | Besar (data mentah, semua topic yang di-subscribe klien) | Paling besar (JSON) | Kecil (hanya yang ditampilkan, sudah diringkas) |
-| Kemudahan | Paling cepat: tanpa coding UI; panel peta/scan/kamera/plot/teleop siap | Sedang: banyak tutorial, tapi UI tetap dibuat sendiri | Paling banyak kode (backend + frontend), tapi semuanya milik sendiri |
-| UI untuk pengguna awam (staf) | Kurang cocok: UI developer, perlu akun Foxglove, tombol E-STOP & pilih ruangan harus lewat panel Publish/extension | Bisa dibuat ramah | Bisa dibuat ramah, mobile-friendly |
-| Deadman / failsafe | Tidak ada bawaan untuk putus koneksi | Tidak ada bawaan; harus di node lain | **Native**: watchdog per sesi di server, tahu persis kapan WebSocket putus |
-| Keamanan | Lemah: siapa pun di jaringan bisa publish ke topic apa pun (tanpa auth) | Lemah: seluruh graph ROS terbuka (bisa publish `/cmd_vel` langsung); `rosauth` tidak terawat | **Kuat**: API sempit (whitelist perintah), login + token, batas kecepatan, satu pemegang kendali |
-| Nilai untuk skripsi | Rendah (pakai alat jadi) | Sedang | Tinggi (desain failsafe & arsitektur bisa ditulis/diuji) |
+| 1. PWM | Memastikan motor bisa bergerak | Slider duty per roda (kiri/kanan), −100…+100 %, tombol tahan-untuk-jalan (deadman) | Duty terkirim, arah |
+| 2. Encoder | Memastikan data encoder lengkap (tidak ada pulsa hilang, arah benar) | Jalankan PWM tetap N detik; tombol "hitung 1 putaran" | Hitungan tick kiri/kanan, tick/s, arah, grafik |
+| 3. Penyamaan kiri–kanan | Menyamakan nilai encoder kanan dan kiri | PWM sama di kedua roda → hitung rasio → faktor koreksi → **simpan ke flash STM32** | Rasio kiri/kanan sebelum & sesudah koreksi |
+| 4. Lantai | Uji gerak sebenarnya | Teleop (0,2 m/s, 0,8 rad/s), maju lurus X meter | Odometri vs jarak sebenarnya |
 
-### Rekomendasi: **C (FastAPI + rclpy) untuk UI operator**, + `foxglove_bridge` **khusus debugging developer**
-- Operator/staf memakai web SABDA (C): ringan, aman, failsafe jelas.
-- Developer memakai Foxglove (A) hanya saat debugging. Bridge di-bind ke `127.0.0.1`/IP Tailscale saja dan **tidak** dijalankan saat operasi normal — tidak menambah beban dan tidak membuka celah.
-- B tidak dipilih: beban CPU terbesar justru pada data yang paling sering dikirim (scan, kamera), dan keamanannya paling lemah.
+Tahap 1–3 hanya aktif setelah developer mencentang konfirmasi **"roda sudah diangkat"**. Tahap 4 butuh konfirmasi terpisah.
 
----
+### 4.3 Servo Pan-Tilt
+- Slider pan & tilt (derajat atau µs pulsa), tombol "ke tengah"
+- Atur dan simpan: **tengah, minimum, maksimum** untuk pan dan tilt → **flash STM32**
+- Preview kamera tampil di halaman yang sama agar bisa melihat hasilnya langsung
 
-## 3. Arsitektur yang direkomendasikan
+### 4.4 Sensor (nilai mentah)
+- **5 ultrasonic** (depan, depan kanan, depan kiri, samping kanan, samping kiri): jarak (cm), laju update, tanda timeout/out-of-range
+- **BNO055**: orientasi (Euler/quaternion), gyro, accel, mag mentah, suhu
 
-```
- Browser (HP/laptop)                         Raspberry Pi 5 (ROS2 Jazzy)
-┌──────────────────────┐  HTTP/WS/MJPEG  ┌────────────────────────────────────────┐
-│ index.html + JS      │◄───────────────►│ sabda_web (rclpy + FastAPI/uvicorn)    │
-│ - peta+pose+scan     │   :8080         │  ├ cache data (pose, scan, aki, US...) │
-│ - kamera (MJPEG)     │                 │  ├ watchdog deadman per sesi           │
-│ - teleop / E-STOP    │                 │  └ whitelist perintah                  │
-│ - pilih ruangan/lampu│                 │        │ /cmd_vel_web  /estop          │
-└──────────────────────┘                 │        ▼                               │
-                                         │ twist_mux ──► /cmd_vel ──► stm32_bridge│──UART──► STM32
-                                         │   ▲  ▲ lock: /estop, /voice_busy       │  (failsafe 200 ms)
-                                         │   │  └─ /cmd_vel_nav (Nav2)            │
-                                         └────────────────────────────────────────┘
-```
+### 4.5 Speaker
+- Tombol **nada tes** (mis. 1 kHz, 1 detik) dan **sapuan nada** (untuk cek distorsi)
+- Putar file suara tes (WAV)
+- Kanan/kiri terpisah (jika speaker stereo)
+- Pengatur volume (ALSA mixer)
+- Status perangkat audio (PCM5102 terdeteksi / tidak)
 
-- Satu proses `sabda_web`: node rclpy di-spin di thread terpisah (`MultiThreadedExecutor`), FastAPI/uvicorn di thread utama. Data ROS disimpan di cache; WebSocket mengirim snapshot dengan laju tetap (bukan meneruskan setiap pesan).
-- `twist_mux` (paket resmi `ros-jazzy-twist-mux`) memilih sumber kecepatan berdasarkan prioritas + timeout, dan punya **lock** untuk E-STOP dan "robot sedang inferensi suara".
-
-### 3.1 Laju data ke browser
-| Data | Laju | Pengolahan di server |
-|---|---|---|
-| Pose robot | 10 Hz | TF `map → base_link` |
-| Scan LIDAR | 5 Hz | Decimate ke ≤ 360 titik, transform ke frame `map`, kirim array float16/kompak |
-| Peta | Sekali + saat berubah | `OccupancyGrid` → PNG (di-cache) |
-| Aki, ultrasonic, status | 2–5 Hz | Ringkas jadi satu JSON |
-| Kamera | ≤ 10 fps, 640×480 | MJPEG dari `CompressedImage` (tanpa decode/encode ulang) |
-| Suara & log | Event | Push saat ada pesan baru; log di-buffer 200 baris terakhir |
+### 4.6 Navigasi & Log
+- Pilih 1 dari 4 ruangan → goal Nav2; tombol batal
+- Log: `/rosout` + log pipeline suara, filter level, 200 baris terakhir
 
 ---
 
-## 4. Struktur folder (rencana, di `src/`)
-
+## 5. Struktur folder (rencana, di `src/`)
 ```
 src/
 ├── sabda_interfaces/            # ament_cmake: msg/srv khusus
 │   ├── msg/VoiceCommand.msg     # stamp, transcript, intent_json, status, latency_ms
-│   ├── msg/UltrasonicArray.msg  # (opsional) 5 Range dalam satu pesan
-│   └── srv/GoToRoom.srv         # string room_id → bool accepted, string message
-├── sabda_web/                   # ament_python
-│   ├── package.xml / setup.py / setup.cfg
-│   ├── sabda_web/
-│   │   ├── main.py              # entry point: rclpy + uvicorn
-│   │   ├── ros_gateway.py       # subscriber/publisher/action client + cache
-│   │   ├── safety.py            # watchdog deadman, control lock, rate limit
-│   │   ├── auth.py              # login, token sesi
-│   │   ├── api_http.py          # REST: /api/rooms, /api/lamp, /api/estop, /stream.mjpg, /map.png
-│   │   ├── api_ws.py            # WebSocket: telemetri keluar, teleop masuk
-│   │   └── schemas.py           # pydantic: format pesan WS/REST
-│   ├── web/                     # frontend statis (tanpa build step)
-│   │   ├── index.html
-│   │   ├── css/style.css
-│   │   └── js/{app,map,teleop,camera,voice,log}.js
-│   ├── config/web.yaml          # port, batas kecepatan, timeout, laju kirim
-│   ├── config/rooms.yaml        # id ruangan → pose (x, y, yaw) di frame map
+│   ├── msg/EncoderTicks.msg     # left, right (int32), stamp
+│   ├── msg/ServoState.msg       # pan, tilt
+│   ├── srv/MotorPwm.srv         # left_pct, right_pct, duration_ms
+│   ├── srv/ServoSet.srv         # pan, tilt
+│   ├── srv/CalibSave.srv        # jenis kalibrasi + nilai → simpan ke flash STM32
+│   └── srv/PlaySound.srv        # jenis (tone/sweep/file), frekuensi, durasi, kanal
+├── sabda_web/                   # ament_python: gateway + frontend
+│   ├── sabda_web/{main,ros_gateway,safety,auth,api_http,api_ws,schemas}.py
+│   ├── web/index.html, css/, js/{app,dashboard,motor,servo,sensor,speaker,nav,log}.js
+│   ├── config/web.yaml, config/rooms.yaml
 │   ├── launch/web.launch.py
-│   └── test/test_safety.py      # uji watchdog & lock (pytest)
-└── sabda_bringup/
-    └── config/twist_mux.yaml    # prioritas, timeout, lock
+│   └── test/test_safety.py
+├── sabda_audio/                 # ament_python: node speaker (nada, file WAV, volume)
+├── stm32_bridge/                # node UART ↔ ROS2 (dirancang di tugas protokol UART)
+└── sabda_bringup/config/twist_mux.yaml
 ```
 
 ---
 
-## 5. Topic / service / action ROS2
+## 6. Topic / service / action ROS2
 
-### 5.1 Monitoring (di-subscribe `sabda_web`)
+### 6.1 Telemetri (di-subscribe `sabda_web`)
 | Nama | Tipe | Sumber |
 |---|---|---|
-| `/battery_state` | `sensor_msgs/BatteryState` | stm32_bridge |
-| `/ultrasonic/front`, `/front_left`, `/front_right`, `/left`, `/right` | `sensor_msgs/Range` | stm32_bridge |
-| `/map` | `nav_msgs/OccupancyGrid` (QoS transient_local) | map_server |
-| TF `map → base_link` | tf2 | AMCL + EKF |
-| `/scan` | `sensor_msgs/LaserScan` (QoS best_effort) | ydlidar_ros2_driver |
+| `/ultrasonic/{front,front_left,front_right,left,right}` | `sensor_msgs/Range` | stm32_bridge |
+| `/imu/data_raw`, `/imu/mag` | `sensor_msgs/Imu`, `sensor_msgs/MagneticField` | stm32_bridge |
+| `/encoder/ticks` | `sabda_interfaces/EncoderTicks` | stm32_bridge |
+| `/servo/state` | `sabda_interfaces/ServoState` | stm32_bridge |
+| `/stm32/status` | `diagnostic_msgs/DiagnosticStatus` | stm32_bridge |
+| `/map`, TF `map → base_link` | `nav_msgs/OccupancyGrid`, tf2 | map_server, AMCL+EKF |
+| `/scan` | `sensor_msgs/LaserScan` | ydlidar_ros2_driver |
 | `/camera/image_raw/compressed` | `sensor_msgs/CompressedImage` | node kamera |
-| `/voice/command` | `sabda_interfaces/VoiceCommand` | pipeline suara |
-| `/voice_busy` | `std_msgs/Bool` | pipeline suara |
+| `/voice/command`, `/voice_busy` | `sabda_interfaces/VoiceCommand`, `std_msgs/Bool` | pipeline suara |
 | `/rosout` | `rcl_interfaces/Log` | semua node |
-| `/navigate_to_pose/_action/feedback` & status | `nav2_msgs/action/NavigateToPose` | Nav2 |
-| `/stm32/status` | `diagnostic_msgs/DiagnosticStatus` | stm32_bridge (link UART, failsafe aktif, error) |
 
-### 5.2 Kontrol (dipublish / dipanggil `sabda_web`)
+### 6.2 Perintah (dipanggil `sabda_web`)
 | Nama | Tipe | Keterangan |
 |---|---|---|
-| `/cmd_vel_web` | `geometry_msgs/Twist` | Input teleop ke twist_mux (prioritas tinggi, timeout 0,5 s) |
-| `/estop` | `std_msgs/Bool` (QoS reliable + transient_local) | Latched; lock prioritas tertinggi di twist_mux; stm32_bridge kirim frame STOP |
-| `/estop_reset` | `std_srvs/Trigger` | Reset E-STOP hanya lewat aksi eksplisit |
-| `navigate_to_pose` | action `nav2_msgs/action/NavigateToPose` | Ruangan → pose dari `rooms.yaml`; bisa di-cancel |
-| `/lamp/set` | `std_srvs/SetBool` | Saklar lampu (lewat stm32_bridge / GPIO) |
-
-### 5.3 twist_mux (rencana)
-| Input | Topic | Prioritas | Timeout |
-|---|---|---|---|
-| Web teleop | `/cmd_vel_web` | 100 | 0,5 s |
-| Nav2 | `/cmd_vel_nav` | 10 | 0,5 s |
-
-| Lock | Topic | Prioritas | Efek |
-|---|---|---|---|
-| E-STOP | `/estop` | 255 | Semua input diblokir |
-| Inferensi suara | `/voice_busy` | 200 | Robot berhenti selama inferensi |
-
-> Catatan Jazzy: Nav2 Jazzy masih default `Twist` (bukan `TwistStamped`); dicek ulang saat implementasi.
+| `/cmd_vel_web` | `geometry_msgs/Twist` | Teleop uji lantai → twist_mux (timeout 0,5 s) |
+| `/motor/pwm` | `sabda_interfaces/srv/MotorPwm` | Uji PWM per roda; STM32 menghentikan otomatis setelah `duration_ms` |
+| `/servo/set` | `sabda_interfaces/srv/ServoSet` | Gerak pan-tilt |
+| `/calib/save` | `sabda_interfaces/srv/CalibSave` | Simpan faktor encoder / batas servo ke flash STM32 |
+| `/audio/play` | `sabda_interfaces/srv/PlaySound` | Uji speaker |
+| `/estop`, `/estop_reset` | `std_msgs/Bool` (latched), `std_srvs/Trigger` | E-STOP software (pelengkap tombol fisik) |
+| `navigate_to_pose` | action `nav2_msgs/action/NavigateToPose` | 4 ruangan dari `rooms.yaml` |
 
 ---
 
-## 6. Desain failsafe (berlapis)
-
+## 7. Failsafe
 | Lapis | Di mana | Aturan |
 |---|---|---|
-| L1 | Browser | Teleop dikirim 20 Hz **hanya selama tombol/joystick ditekan**; lepas tombol, `pointerup`, `blur`, tab tersembunyi → kirim nol dan berhenti mengirim |
-| L2 | `sabda_web` | Watchdog per sesi: tidak ada pesan teleop > **0,5 s** → publish nol sekali lalu berhenti publish. WebSocket tertutup → nol seketika. Hanya **satu sesi pemegang kendali**, sisanya view-only. Kecepatan dibatasi server (bukan dipercaya dari browser) |
-| L3 | `twist_mux` | Timeout input 0,5 s; lock E-STOP & voice_busy |
-| L4 | `stm32_bridge` | `/cmd_vel` basi > 0,3 s → kirim nol; heartbeat ke STM32 20 Hz |
-| L5 | Firmware STM32 | Tidak ada frame valid **200 ms** → PWM 0 / rem |
-| L6 | Hardware | **Tombol E-STOP fisik** yang memutus daya motor (disarankan; software bukan perangkat safety-rated) |
+| L1 | Browser | Perintah gerak (PWM/teleop) dikirim 20 Hz **hanya selama tombol ditahan**; lepas tombol, blur, atau tab tersembunyi → nol |
+| L2 | `sabda_web` | Tidak ada perintah > **0,5 s** atau WebSocket putus → nol. Hanya satu sesi pemegang kendali. Batas kecepatan/duty dipaksa di server |
+| L3 | `twist_mux` | Timeout 0,5 s; lock E-STOP & `/voice_busy` |
+| L4 | `stm32_bridge` | Perintah basi > 0,3 s → kirim nol; heartbeat ke STM32 |
+| L5 | Firmware STM32 | Tidak ada frame valid **200 ms** → motor berhenti. Perintah PWM uji juga punya batas `duration_ms` |
+| L6 | Hardware | Tombol E-STOP fisik (sudah ada), LVD aki (sudah ada) |
 
-E-STOP dari web: dikirim lewat dua jalur sekaligus — `/estop` (latched) **dan** cancel semua goal Nav2. Hanya bisa dilepas dengan `/estop_reset` + konfirmasi di UI. Tombol E-STOP selalu tampil, tidak butuh hak kendali (semua sesi boleh menekan).
-
----
-
-## 7. Keamanan
-- Login (password operator) → token sesi; role **operator** (kendali) dan **viewer** (lihat saja).
-- API whitelist: hanya perintah di 5.2; tidak ada publish topic bebas.
-- Batas kecepatan & rate limit di server.
-- LAN: HTTP biasa. Tailscale: lalu lintas terenkripsi WireGuard; opsional HTTPS via `tailscale serve`.
-- `foxglove_bridge` hanya untuk debugging, bind ke `127.0.0.1`/IP Tailscale, tidak autostart.
+Navigasi otonom **tidak** memakai deadman web: kalau web putus, robot tetap menyelesaikan goal. Lapis L4–L6 tetap aktif.
 
 ---
 
-## 8. Pertanyaan terbuka (perlu dijawab sebelum coding)
-Lihat daftar di percakapan / issue — akan disalin ke sini setelah dijawab.
+## 8. Keamanan
+- Login password operator → token sesi (cookie HttpOnly)
+- API whitelist (hanya 6.2), batas kecepatan & duty di server
+- LAN: HTTP. Tailscale: terenkripsi WireGuard
+- `foxglove_bridge` hanya untuk debugging, bind ke `127.0.0.1`/IP Tailscale
+
+---
+
+## 9. Pertanyaan terbuka
+1. **Servo pan-tilt**: disambung ke PWM STM32 (pin/timer berapa)? Jenis servo (SG90/MG996R/lainnya), rentang pulsa (500–2500 µs?)
+2. **Encoder**: berapa PPR encoder dan rasio gearbox (untuk tick/putaran dan RPM)? Encoder quadrature (A/B) di timer encoder STM32?
+3. **"Menyamakan encoder kanan dan kiri"**: koreksi berupa **faktor skala PWM** (agar kedua roda sama cepat pada perintah yang sama) atau **faktor skala tick → jarak** per roda (kalibrasi diameter roda)? Usul: keduanya disimpan, yang pertama untuk uji roda diangkat, yang kedua dari uji lantai.
+4. **Speaker**: mono atau stereo? Perlu TTS (robot bicara kalimat) di halaman uji, atau cukup nada + file WAV?
+5. **Protokol UART**: baudrate berapa (usul 115200)? Firmware STM32 sudah ada sebagian atau mulai dari nol? Format frame dirancang sebagai **tugas tersendiri** sebelum web (usul: biner dengan header, panjang, ID perintah, payload, CRC16).
+6. **ROS_DOMAIN_ID**: usul 17.
