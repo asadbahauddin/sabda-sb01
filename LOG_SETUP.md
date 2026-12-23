@@ -182,3 +182,11 @@ Catatan: Pi juga dipantau beberapa hari ke depan. Kalau masih mati sendiri tanpa
 - Uji tanpa LIDAR: node start, SDK init, error "cannot bind /dev/ydlidar" (wajar, LIDAR belum dicolok). Uji `/scan` menunggu LIDAR terpasang.
 - Detail cara pasang ulang: `src/THIRD_PARTY.md`.
 - Label LIDAR user: "YDS2MD-1" — tidak ditemukan di sumber publik; model dipastikan saat LIDAR dicolok (log SDK).
+
+## 2026-12-24 — Flash STM32 lewat Pi (OpenOCD) & insiden 3V3 = 5V
+- `apt install openocd` (0.12.0, Ubuntu resmi). Nucleo dicolok ke USB Pi lewat extension ber-hub (ST-LINK 0483:374b, `/dev/ttyACM0`).
+- **Insiden:** dengan PCB menyala, jalur 3V3 Nucleo (CN7-16) terbaca **5 V** (ST-LINK: target voltage 4,63 V); MCU berhenti merespons SWD dan log. PCB mati → 3V3 normal. Dugaan sumber: modul **PCA9685** (VCC ke 3V3 STM, V+ ke 5V) membocorkan V+ ke VCC. Setelah kabel VCC PCA9685 diputus: target voltage 3,23 V, MCU hidup, firmware jalan. Pengecekan modul (ukur pin VCC saat hanya V+ diberi 5V) masih menunggu user.
+  - Desain PCB: VCC PCA9685 dari 3,3 V Pi pin 1 — **jangan disambung** sebelum modul dipastikan tidak bocor (bisa merusak Pi).
+- `make flash-pi` diuji: `Programming Finished / Verified OK`, log USART2 lewat `/dev/ttyACM0` di Pi menampilkan boot `clock HSE 180000000 Hz`.
+- udev `/etc/udev/rules.d/99-ydlidar.rules` ditambah CH340 1a86:7523 → `/dev/ydlidar` (user memakai USB-TTL CH340 untuk LIDAR).
+- Uji LIDAR: driver connect OK, tetapi **0 byte data** (timeout → "Device Failed"). Dugaan: LIDAR tanpa daya (VCC dari rail 5V PCB), TX/RX tertukar, atau pin motor tidak tersambung. Menunggu info wiring.
