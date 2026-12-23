@@ -1,0 +1,350 @@
+================================================================================
+ ROBOT AUTONOMOUS (MEKPRO) - REFERENSI BUILD PCB CARRIER BOARD
+ Revisi 3.0 | 24 Nov 2026 | Konsolidasi semua keputusan sampai sekarang
+================================================================================
+
+Isi:
+ A. Koreksi dari jawabanku sebelumnya (BACA DULU)
+ B. Power tree final
+ C. Proteksi input 24V (P-MOSFET)
+ D. Penempatan resistor & kapasitor per blok
+ E. Pin mapping STM32 Nucleo F446RE
+ F. Pin mapping Raspberry Pi 5
+ G. Aturan layout PCB (lebar trace, grounding)
+ H. BOM (No | Komponen | Qty)
+ I. Rekap belanja
+ J. Cek sebelum order / solder
+
+Catatan: dibuat dari diskusi + label teks di DXF. Aku TIDAK membaca koneksi
+net di DXF, hanya label teksnya. Kalau ada yang beda dengan skematikmu,
+skematikmu yang menang - kabari bagian yang beda.
+
+================================================================================
+A. KOREKSI DARI JAWABANKU SEBELUMNYA
+================================================================================
+
+A1. ORIENTASI P-MOSFET (KESELAMATAN - PALING PENTING)
+    BENAR : DRAIN ke sisi aki/fuse/saklar (input), SOURCE ke 24V BUS (beban).
+    Di chat sebelumnya aku sempat menulis kebalikannya (Source = input) saat
+    mengoreksi skematikmu. ITU SALAH. Kalau Source di sisi aki, body diode
+    menghantar saat aki terbalik, jadi proteksi tidak bekerja.
+    Alasan: body diode P-MOSFET anodanya di Drain, katodanya di Source.
+      - Drain di sisi aki : diode searah arus normal, memblok saat polaritas
+        terbalik. Gate (via R ke GND) lalu menyalakan kanal.
+      - Zener 12V : katoda ke Source, anoda ke Gate (clamp Vgs = -12V).
+      - R 10k     : Gate ke GND.
+    Cek skematikmu: jalur dari saklar harus masuk ke pin DRAIN Q1, dan VCC
+    (24V BUS) keluar dari pin SOURCE. Aku tidak bisa memastikan dari gambar
+    mana pin yang kamu sambung - cek di footprint (TO-220: pin1=G, pin2=D,
+    pin3=S).
+    TAB TO-220 = DRAIN = tegangan aki. Heatsink jangan menyentuh sasis/GND;
+    pakai insulator (mika/silikon + bushing).
+
+A2. LC FILTER AUDIO
+    10uH + 100nF -> cutoff ~159 kHz, tidak menahan noise fan frekuensi rendah.
+    Pakai 10uH (>=3A) + ELCO 470uF/25V + CER 100nF -> cutoff ~2.3 kHz.
+    (fc = 1 / (2*pi*sqrt(L*C)))
+
+A3. LEBAR TRACE
+    Rekomendasiku sebelumnya (24V min 2mm) KEKECILAN untuk jalur 10-15A.
+    Lihat bagian G. Jalur arus motor sebaiknya lewat KABEL, bukan trace tipis.
+
+A4. RASPBERRY PI 5 (bukan RPi 4)
+    DXF menunjukkan Raspberry Pi 5. Tanpa USB-PD, Pi 5 menganggap suplai
+    5V/3A dan membatasi total arus USB periferal ke 600mA. Mic speakerphone +
+    webcam + CP2102 bisa mendekati/melewati itu. Solusi (dokumentasi Raspberry
+    Pi): tambah
+        usb_max_current_enable=1
+    di /boot/firmware/config.txt (peringatan power tetap muncul).
+    PSU yang direkomendasikan Raspberry Pi untuk Pi 5 adalah 5V/5A -> pakai
+    XL4016 #1 yang benar-benar mampu >=5A (heatsink), kabel tebal & pendek.
+    USB-A male (kontak umumnya ~1.5-3A) kurang cocok untuk 3-5A. Disarankan:
+    kabel pigtail USB-C (power only) dari output XL4016 #1.
+    Jangan menyuplai USB-C dan 5V GPIO bersamaan.
+
+A5. SAKLAR UTAMA BELUM ADA DI BOM LAMA
+    DXF punya label "saklar" (selain SWSENRAS dan SWFAN). Saklar utama dilewati
+    arus sampai ~12-15A -> pakai saklar >=20A (rating AC) atau DC-rated >=15A,
+    dipasang di kabel (bukan solder langsung di PCB).
+
+A6. PA0 BUKAN USER BUTTON
+    Aku salah bilang PA0 = user button. Di Nucleo-64 F446RE, B1 ada di PC13.
+    PA0 bersih untuk Encoder1 CH_A. Tidak perlu lepas solder bridge apa pun.
+    (Abaikan pernyataanku soal SB17.)
+
+A7. KOREKSI BOM LAMA
+    - R 10k gerbang MOSFET belum ada di BOM TXT lama -> ditambahkan.
+    - Jumlah R 1k di rekap lama (7) tidak cocok dengan baris item (6) -> 6.
+    - ELCO 1000uF: 3 pcs di BOM lama -> sekarang 2 (24V BUS + dekat BTS).
+    - JST XH hanya ~3A per kontak. JANGAN dipakai untuk output motor
+      (arus 5A+). Motor langsung ke terminal M+/M- modul BTS7960.
+    - Servo colok langsung ke header PCA9685; JST 3-pin servo opsional.
+    - Resistor "0805 1/4W" kontradiktif: 0805 = SMD (~1/8W), 1/4W = THT axial.
+      BOM ini aku tulis THT (asumsi: PCB etsa rumahan). Kalau footprint-mu
+      SMD 0805, ganti sesuai.
+    - Kapasitor keramik diseragamkan 100nF/50V (aman untuk semua rail).
+    - XT60 ~30A kontinu (60A burst), bukan 60A kontinu.
+    - TVS dihapus dari BOM: clamp 1.5KE33A (~45V) di atas batas BTS7960 dan
+      standoff-nya dekat tegangan charge aki. Perlu dihitung dulu (lihat J).
+
+A8. LABEL SERVO
+    DXF: SERVOBASE dan SERVOGRIPPER (bukan pan-tilt kamera). Secara elektrik
+    sama (PCA9685, 5V). Tipe servo menentukan arus: SG90 ~0.5A peak, MG996R
+    bisa ~2.5A stall per servo. Lihat J.
+
+================================================================================
+B. POWER TREE FINAL
+================================================================================
+
+ AKI 24V --XT60-- Fuse 15A -- Saklar utama -- P-MOSFET FQP27P06 -- 24V BUS
+                                                                     |
+        +------------------------------------------------------------+
+        |                       |                          |
+   BTS7960 #1, #2          SWSENRAS                     SWFAN
+   (24V langsung,          (sensor + RPi)                  |
+    motor kiri/kanan)       |          |                XL4015
+                         XL4016 #1   XL4016 #2        24V -> 12V
+                         24V->5.1V   24V->5V             |
+                            |          |           +-----+-----------+
+                        Raspberry   E5V Nucleo      |                 |
+                        Pi 5        + HC-SR04x5    Fan DC x3     [LC filter]
+                        (USB-C)     + BNO055                       10uH+470uF
+                                    + Encoder x2                     |
+                                    + BTS logic                  XH-A232
+                                    + PCA9685 V+ (servo)         (amp audio)
+                                    + YDLIDAR X2
+ (Posisi SWSENRAS/SWFAN sesuai label DXF - verifikasi di skematikmu.)
+
+ Arus kasar di sisi 24V: motor s/d ~10A peak + RPi ~1A + logic ~0.5A
+ + 12V rail ~1A = ~12-13A peak. Fuse 15A tipis -> hindari stall dua motor lama.
+
+ BTS7960 punya batas tegangan operasi sekitar 27.5V (cek datasheet).
+ Aki 24V lead-acid saat charge bisa 28V+ -> JANGAN jalankan robot saat aki
+ sedang di-charge.
+
+================================================================================
+C. PROTEKSI INPUT 24V (P-MOSFET FQP27P06, TO-220: pin1=G, pin2=D, pin3=S)
+================================================================================
+
+   AKI(+) -- XT60 -- Fuse -- Saklar --+-- DRAIN (pin2, juga tab)
+                                      |
+                                  FQP27P06
+                                      |
+        +-----------------------------+-- SOURCE (pin3) ---+---- 24V BUS
+        |                                                  |
+   Zener 12V (KATODA ke Source, ANODA ke Gate)             +-- ELCO 1000uF/35V
+        |                                                  +-- CER 100nF/50V
+   GATE (pin1) --- R 10k --- GND                                 |
+                                                                GND
+   AKI(-) ------------------------------------------------- GND BUS
+
+   Cara kerja:
+   - Aki benar : body diode menghantar -> bus naik -> Gate (via R ke GND)
+                 terjepit Zener di Source-12V -> Vgs = -12V -> kanal ON.
+   - Aki terbalik: body diode memblok, Vgs ~ 0 -> OFF. Beban aman.
+   Rugi: FQP27P06 Rds(on) max 0.07 ohm (Vgs=-10V). Pada 12A: ~0.84V drop,
+   ~10W panas (IRF4905 hanya ~2.9W). Pakai heatsink.
+   Opsi: paralel 2x FQP27P06 (rugi turun ~setengah).
+
+================================================================================
+D. PENEMPATAN RESISTOR & KAPASITOR PER BLOK
+================================================================================
+ (ELCO = elektrolit, polaritas! CER = keramik 100nF/50V. "dekat" = <5mm)
+
+ D1. 24V BUS
+     ELCO 1000uF/35V + CER 100nF antara 24V BUS dan GND, dekat Source Q1.
+     ELCO 1000uF/35V + CER 100nF kedua dekat terminal 24V ke BTS7960.
+ D2. XL4016 #1 (5.1V RPi): ELCO 470uF/10V + CER 100nF di output.
+ D3. XL4016 #2 (5V logic): ELCO 470uF/10V + CER 100nF di output, dekat E5V.
+ D4. XL4015 (12V): ELCO 470uF/25V + CER 100nF di output.
+     Jalur audio: induktor 10uH seri -> ELCO 470uF/25V + CER 100nF ke GND
+     (setelah induktor) -> terminal 12V ke XH-A232. Fan langsung dari rail
+     sebelum induktor.
+ D5. HC-SR04 x5 (per sensor):
+     VCC: CER 100nF + ELCO 10uF/16V ke GND dekat header.
+     TRIG: langsung dari GPIO ke pin TRIG (tanpa LED).
+     ECHO: R 1k seri ke titik tengah -> pin timer STM32; R 2k titik tengah
+           ke GND. (5V -> 3.33V)
+ D6. BNO055: CER 100nF di VCC (3.3V dari CN7-16); SDA & SCL masing-masing
+     R 4.7k pull-up ke 3.3V. Letakkan >10cm dari motor/kabel 24V.
+ D7. Encoder x2: CER 100nF di VCC (3.3V); CH_A dan CH_B masing-masing
+     R 10k pull-up ke 3.3V.
+ D8. BTS7960 x2: logic VCC (5V) CER 100nF dekat header. R_EN & L_EN
+     (4 pin, kedua driver) disatukan ke PC8; R 10k PC8 -> GND (default OFF).
+     Power 24V: B+/B- via terminal blok. CER 100nF/50V di kaki motor
+     (di motor, BUKAN ELCO - polaritas motor bolak-balik).
+     R_IS/L_IS (current sense) tidak dipakai.
+ D9. Nucleo: R 10k BOOT0 -> GND. PA9/PA10: R 33 ohm seri ke RPi.
+ D10. Monitor baterai PA4:
+      24V BUS -- R 10k --+-- PA4
+                         +-- Zener 3.3V (katoda ke PA4, anoda GND)
+                         +-- CER 100nF -> GND
+                         +-- R 1k -> GND
+      (24V -> 2.18V; 27V -> 2.45V; rasio 1/11)
+ D11. PCM5102: CER 100nF di VCC (3.3V dari RPi pin 1). SCK ke GND.
+      Pin FLT/DMP/FMT/XMT di modul biasanya solder-jumper pad (bukan header):
+      setel sesuai datasheet modulmu (I2S, normal filter, unmute).
+ D12. PCA9685: VCC logic 3.3V + CER 100nF; V+ servo (5V) + ELCO 470uF/10V
+      + CER 100nF dekat terminal; OE ke GND.
+ D13. YDLIDAR X2: VCC 5V + CER 100nF + ELCO 100uF/10V dekat header.
+      Power dari rail 5V, BUKAN dari USB/CP2102 (data saja).
+
+================================================================================
+E. PIN MAPPING STM32 NUCLEO F446RE (hanya pin terpakai)
+================================================================================
+ Fungsi        Pin    AF / Timer            CN pin    Catatan
+ -----------   ----   -------------------   -------   -------------------------
+ E5V in        -      -                     CN7-6     5V dari XL4016 #2 (JP5=E5V!)
+ GND           -      -                     CN7-8
+ 3V3 out       -      -                     CN7-16    BNO055 & pull-up
+ +5V out       -      -                     CN7-18
+ BOOT0         BOOT0  -                     CN7-7     R 10k -> GND
+ UART TX (RPi) PA9    USART1_TX  AF7        CN10-21   R 33 -> RPi GPIO15
+ UART RX (RPi) PA10   USART1_RX  AF7        CN10-33   R 33 <- RPi GPIO14
+ M1 RPWM       PA8    TIM1_CH1   AF1        CN10-23
+ M1 LPWM       PA11   TIM1_CH4   AF1        CN10-14
+ M2 RPWM       PB14   TIM12_CH1  AF9        CN10-28
+ M2 LPWM       PB15   TIM12_CH2  AF9        CN10-26
+ MOTOR EN      PC8    GPIO out              CN10-2    R 10k pull-down
+ ENC1 A / B    PA0/PA1 TIM2_CH1/2 AF1       CN7-28/30
+ ENC2 A / B    PA6/PA7 TIM3_CH1/2 AF2       CN10-13/15
+ TRIG1..5      PC0 PC1 PC2 PC3 PC4          CN7-38 / CN7-36 / CN7-35 /
+                                            CN7-37 / CN10-34
+ ECHO1..4      PB6 PB7 PB8 PB9  TIM4_CH1-4 AF2   CN10-17 / CN7-21 /
+                                            CN10-3 / CN10-5
+ ECHO5         PC7    TIM8_CH2   AF3        CN10-19
+ I2C2 SCL      PB10   AF4                   CN10-25   BNO055 (addr 0x28)
+ I2C2 SDA      PC12   AF4                   CN7-3     (PB11 tidak keluar di F446RE)
+ ADC batt      PA4    ADC1_IN4              CN7-32
+ Jangan dipakai: PA2/PA3 (ST-LINK VCP), PA5 (LD2), PA13/PA14 (SWD),
+                 PC13 (B1 user button)
+ Cocokkan ulang nomor CN dengan UM1724 (tabel Morpho) sebelum routing.
+ Konfigurasi CubeMX: lihat RobotAutonomous.ioc (sudah dibuat sebelumnya).
+
+================================================================================
+F. PIN MAPPING RASPBERRY PI 5 (header 40 pin)
+================================================================================
+ Pin 1  3.3V        -> PCM5102 VCC, PCA9685 VCC
+ Pin 3  GPIO2 SDA   -> PCA9685 SDA (I2C1)
+ Pin 5  GPIO3 SCL   -> PCA9685 SCL (I2C1)
+ Pin 6  GND         -> GND common
+ Pin 8  GPIO14 TXD  -> R 33 -> STM32 PA10 (RX)
+ Pin 10 GPIO15 RXD  -> R 33 -> STM32 PA9  (TX)
+ Pin 12 GPIO18      -> PCM5102 BCK
+ Pin 35 GPIO19      -> PCM5102 LCK
+ Pin 40 GPIO21      -> PCM5102 DIN
+ USB-A: speakerphone (mic), webcam, CP2102 -> YDLIDAR X2 (1 port spare)
+ Power: kabel USB-C pigtail dari XL4016 #1 (5.1V)
+ config.txt: usb_max_current_enable=1
+ Perlu dicek di dokumentasi Pi 5: overlay I2S (PCM5102), enable I2C, dan
+ UART di GPIO14/15 (nama device & console off).
+
+================================================================================
+G. ATURAN LAYOUT PCB
+================================================================================
+ Lebar trace (tembaga 1 oz, layer luar, kenaikan suhu ~10 C; perkiraan dari
+ rumus IPC-2221 - cek dengan kalkulator IPC-2221 sebelum finalisasi):
+     <=1A  : 0.5 mm      3A  : 1.5 mm
+      2A   : 1.0 mm      5A  : 3 mm
+     10A   : ~7 mm      12-15A: >=10 mm
+ Untuk 12-15A di PCB etsa rumahan: JANGAN andalkan trace. Pilihan:
+   a) jalur arus tinggi pakai kabel AWG14-16 (XT60 -> fuse -> saklar ->
+      PCB hanya sebagai titik distribusi/pad), atau
+   b) trace lebar + tin solder tebal + kawat tembaga dilebur di atasnya.
+ Jalur 5V RPi (s/d 5A) : >=3 mm atau kabel.
+ Ground: star ground di titik dekat terminal aki. Kalau PCB double-sided,
+ ground plane penuh di sisi bawah; kalau single-sided, pakai ground pour di
+ sisi yang sama. Jalur motor/24V jauh dari sinyal sensor, UART, I2C.
+ Kapasitor decoupling <5mm dari pin VCC komponen.
+ BNO055 jauh dari motor dan kabel 24V (>10cm).
+ Heatsink FQP27P06 di tepi PCB, terisolasi (tab = tegangan aki).
+
+================================================================================
+H. BOM (No | Komponen | Qty)
+================================================================================
+No | Komponen                                              | Qty
+---|-------------------------------------------------------|---------
+   | POWER & PROTEKSI
+ 1 | Konektor XT60 (male + female)                         | 1 pasang
+ 2 | Fuse holder blade inline (di kabel)                   |  1
+ 3 | Fuse blade 15A                                        |  1
+ 4 | Saklar utama >=20A (di kabel)                         |  1
+ 5 | P-MOSFET FQP27P06 TO-220                              |  1
+ 6 | Heatsink TO-220 + insulator (mika/silikon+bushing)    |  1
+ 7 | Zener 12V 1W (1N4742A)                                |  1
+ 8 | Zener 3.3V 1W (1N4728A)                               |  1
+   | MODUL BUCK (tidak disolder)
+ 9 | Modul buck XL4016 (24V -> 5.1V, RPi)                  |  1
+10 | Modul buck XL4016 (24V -> 5V, logic)                  |  1
+11 | Modul buck XL4015 (24V -> 12V, fan + audio)           |  1
+12 | Induktor 10uH >=3A                                    |  1
+   | RESISTOR 1/4W (THT)
+13 | Resistor 33 ohm                                       |  2
+14 | Resistor 1k ohm                                       |  6
+15 | Resistor 2k ohm                                       |  5
+16 | Resistor 4.7k ohm                                     |  2
+17 | Resistor 10k ohm                                      |  8
+   | KAPASITOR
+18 | Kapasitor keramik 100nF/50V (21 di PCB + 2 di motor)  | 23
+19 | ELCO 10uF/16V                                         |  5
+20 | ELCO 100uF/10V                                        |  1
+21 | ELCO 470uF/10V                                        |  3
+22 | ELCO 470uF/25V                                        |  2
+23 | ELCO 1000uF/35V                                       |  2
+   | SAKLAR SEKUNDER
+24 | Toggle switch >=5A (SWSENRAS, SWFAN; cek rating DC)   |  2
+   | KONEKTOR JST XH (2.54mm, ~3A per kontak)
+25 | JST XH 2-pin (3 fan + 2 switch)                       |  5
+26 | JST XH 3-pin (servo, opsional)                        |  2
+27 | JST XH 4-pin (HC-SR04 x5, BNO055, encoder x2, LIDAR)  |  9
+28 | JST XH 6-pin (BTS7960 x2, PCM5102, PCA9685)           |  4
+   | TERMINAL BLOK 5.08mm
+29 | Terminal blok >=15A (24V masuk, ke BTS #1, ke BTS #2) |  3
+30 | Terminal blok >=5A (5V ke RPi)                        |  1
+31 | Terminal blok 3A (12V ke XH-A232)                     |  1
+   | POWER RPi 5
+32 | Kabel pigtail USB-C (power only)                      |  1
+   | HEADER
+33 | Pin header female 2x19 (socket CN7 / CN10)            |  2
+34 | Pin header female 2x20 (socket GPIO RPi)              |  1
+   | LAIN-LAIN
+35 | Kabel power AWG14-16 merah/hitam                      |  1 set
+36 | Kabel shielded audio (PCM5102 ke XH-A232)             |  1
+37 | PCB polos (ukuran sesuai layout)                      |  1
+38 | Feriklorid (FeCl3)                                    |  2
+
+Tidak termasuk (modul yang dibeli terpisah): Nucleo F446RE, Raspberry Pi 5,
+HC-SR04 x5, BNO055, BTS7960 x2, PCM5102, XH-A232, PCA9685, servo x2,
+YDLIDAR X2, CP2102, speakerphone USB, webcam, speaker 8 ohm, fan DC 12V x3,
+motor DC + encoder x2.
+
+================================================================================
+I. REKAP BELANJA
+================================================================================
+ Resistor : 33R x2, 1k x6, 2k x5, 4.7k x2, 10k x8   = 23 pcs
+ Keramik  : 100nF/50V x23
+ ELCO     : 10uF x5, 100uF x1, 470uF/10V x3, 470uF/25V x2, 1000uF x2 = 13 pcs
+ Zener    : 12V x1, 3.3V x1        MOSFET: FQP27P06 x1
+ JST XH   : 2-pin x5, 3-pin x2 (opsional), 4-pin x9, 6-pin x4
+ Terminal : >=15A x3, >=5A x1, 3A x1
+
+================================================================================
+J. CEK SEBELUM ORDER / SOLDER
+================================================================================
+ 1. Orientasi Q1: Drain ke aki/saklar, Source ke 24V BUS (lihat A1).
+ 2. Tipe servo? SG90 vs MG996R. Servo di rail 5V yang sama dengan STM32 dan
+    sensor: stall MG996R bisa menjatuhkan rail -> pertimbangkan buck terpisah
+    untuk V+ servo. Beri tahu tipe servonya.
+ 3. Output encoder motor: VCC berapa dan push-pull atau open-collector?
+    Rancangan ini memberi encoder 3.3V supaya output aman ke STM32.
+ 4. YDLIDAR X2: cek datasheet fungsi pin RX/PWM dan level logika TX/RX.
+ 5. Pull-up I2C: cek apakah modul BNO055 / PCA9685 sudah punya pull-up
+    onboard.
+ 6. Jangan menyalakan robot sambil aki di-charge (batas BTS7960 ~27.5V).
+ 7. Sebelum colok Nucleo: JP5 ke posisi E5V.
+ 8. Proteksi lonjakan (TVS): belum diputuskan. Perlu tahu tegangan maksimum
+    aki saat charge dan batas BTS7960 dulu, baru pilih tegangan TVS.
+ 9. Tes bertahap: (1) proteksi input tanpa beban, polaritas benar dan terbalik
+    dengan power supply bench berbatas arus; (2) tiap buck sebelum
+    menyambung RPi/Nucleo; (3) baru modul satu per satu.
+================================================================================
