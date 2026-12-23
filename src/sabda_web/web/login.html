@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SABDA · Masuk</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="login">
+<form id="f" class="card login-card">
+  <h1>SABDA <span class="muted">SB-01</span></h1>
+  <p class="muted">Web uji &amp; kalibrasi</p>
+  <label for="pw">Password</label>
+  <input id="pw" type="password" autocomplete="current-password" autofocus required>
+  <button type="submit">Masuk</button>
+  <p id="err" class="err" role="alert"></p>
+</form>
+<script>
+document.getElementById('f').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const err = document.getElementById('err');
+  err.textContent = '';
+  const r = await fetch('/api/login', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                       body: JSON.stringify({password: document.getElementById('pw').value})});
+  if (r.ok) location.href = '/';
+  else err.textContent = (await r.json()).error || 'Gagal masuk';
+});
+</script>
+</body>
+</html>

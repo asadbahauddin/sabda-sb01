@@ -1,0 +1,103 @@
+"""Node rclpy yang men-subscribe telemetri dan menyimpan nilai terakhir untuk web."""
+import math
+import threading
+import time
+
+from diagnostic_msgs.msg import DiagnosticStatus
+from geometry_msgs.msg import Vector3Stamped
+from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
+from sensor_msgs.msg import Imu, MagneticField, Range, Temperature
+from std_msgs.msg import Int32MultiArray
+
+LEVELS = {0: 'OK', 1: 'WARN', 2: 'ERROR', 3: 'STALE'}
+
+
+def _f(v):
+    """float aman untuk JSON (inf/nan -> None)."""
+    return None if v is None or math.isinf(v) or math.isnan(v) else round(float(v), 4)
+
+
+class RosGateway(Node):
+    def __init__(self):
+        super().__init__('sabda_web')
+        self.us_names = list(self.declare_parameter(
+            'ultrasonic_names',
+            ['front', 'front_right', 'front_left', 'right', 'left']).value)
+        self._lock = threading.Lock()
+        self._d = {}
+        q = qos_profile_sensor_data
+        self.create_subscription(Imu, 'imu/data', self._imu, q)
+        self.create_subscription(Vector3Stamped, 'imu/euler', self._euler, q)
+        self.create_subscription(MagneticField, 'imu/mag', self._mag, q)
+        self.create_subscription(Temperature, 'imu/temp', self._temp, q)
+        for n in self.us_names:
+            self.create_subscription(Range, f'ultrasonic/{n}', lambda m, n=n: self._us(n, m), q)
+        self.create_subscription(Int32MultiArray, 'encoder/ticks', self._enc, 10)
+        self.create_subscription(DiagnosticStatus, 'stm32/status', self._status, 10)
+
+    def _put(self, key, value):
+        with self._lock:
+            self._d[key] = (time.monotonic(), value)
+
+    def _imu(self, m):
+        o, g, a = m.orientation, m.angular_velocity, m.linear_acceleration
+        self._put('imu', {'quat_wxyz': [_f(o.w), _f(o.x), _f(o.y), _f(o.z)],
+                          'gyr_dps': [_f(math.degrees(v)) for v in (g.x, g.y, g.z)],
+                          'acc_ms2': [_f(a.x), _f(a.y), _f(a.z)]})
+
+    def _euler(self, m):
+        self._put('euler', {'roll': _f(m.vector.x), 'pitch': _f(m.vector.y), 'heading': _f(m.vector.z)})
+
+    def _mag(self, m):
+        f = m.magnetic_field
+        self._put('mag', [_f(v * 1e6) for v in (f.x, f.y, f.z)])
+
+    def _temp(self, m):
+        self._put('imu_temp', _f(m.temperature))
+
+    def _us(self, name, m):
+        self._put(f'us_{name}', _f(m.range))
+
+    def _enc(self, m):
+        self._put('encoder', list(m.data))
+
+    def _status(self, m):
+        self._put('stm32', {'level': LEVELS.get(int.from_bytes(m.level, 'little')
+                                                if isinstance(m.level, bytes) else int(m.level), '?'),
+                            'message': m.message,
+                            'values': {kv.key: kv.value for kv in m.values}})
+
+    def snapshot(self) -> dict:
+        now = time.monotonic()
+        with self._lock:
+            d = dict(self._d)
+
+        def get(key):
+            if key not in d:
+                return None, None
+            t, v = d[key]
+            return v, round(now - t, 2)
+
+        stm32, stm32_age = get('stm32')
+        imu, imu_age = get('imu')
+        euler, _ = get('euler')
+        mag, _ = get('mag')
+        temp, _ = get('imu_temp')
+        enc, enc_age = get('encoder')
+        calib = None
+        if stm32 and 'calib_sys' in stm32['values']:
+            calib = {k: int(stm32['values'][f'calib_{k}']) for k in ('sys', 'gyr', 'acc', 'mag')}
+        us = {}
+        for n in self.us_names:
+            v, age = get(f'us_{n}')
+            us[n] = {'m': v, 'age_s': age}
+        return {
+            'stm32': {'online': stm32_age is not None and stm32_age < 1.0, 'age_s': stm32_age,
+                      **(stm32 or {})},
+            'imu': {'online': imu_age is not None and imu_age < 0.5, 'age_s': imu_age,
+                    'euler_deg': euler, 'mag_uT': mag, 'temp_c': temp, 'calib': calib,
+                    **(imu or {})},
+            'ultrasonic': us,
+            'encoder': {'left': enc[0], 'right': enc[1], 'age_s': enc_age} if enc else None,
+        }

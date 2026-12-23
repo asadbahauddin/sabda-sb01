@@ -1,0 +1,62 @@
+:root {
+  --bg: #f4f5f7; --card: #fff; --ink: #1d2329; --muted: #6b7480; --line: #e3e6ea;
+  --ok: #1f8f4e; --warn: #c27c00; --bad: #c62828; --accent: #1f5fa8;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #14171a; --card: #1d2125; --ink: #e8eaed; --muted: #9aa3ad; --line: #2c3237; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+       background: var(--bg); color: var(--ink); }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 16px;
+         background: var(--card); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 2; }
+.brand { font-weight: 700; font-size: 17px; }
+nav { display: flex; gap: 4px; overflow-x: auto; flex: 1; }
+nav button { border: 0; background: none; color: var(--muted); padding: 8px 10px; border-radius: 8px;
+             font: inherit; cursor: pointer; white-space: nowrap; }
+nav button.active { background: var(--bg); color: var(--ink); font-weight: 600; }
+.right { display: flex; gap: 10px; align-items: center; }
+main { padding: 16px; max-width: 1200px; margin: 0 auto; }
+.tab { display: none; } .tab.active { display: block; }
+.grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+h1 { margin: 0 0 4px; } h2 { margin: 0 0 12px; font-size: 17px; } h3 { margin: 16px 0 8px; font-size: 14px; }
+.muted { color: var(--muted); font-weight: 400; } .small { font-size: 12.5px; }
+.big { font-size: 40px; font-weight: 700; font-variant-numeric: tabular-nums; margin-bottom: 6px; }
+.big small { font-size: 18px; color: var(--muted); }
+.kv { width: 100%; border-collapse: collapse; margin-top: 8px; }
+.kv th { text-align: left; font-weight: 500; color: var(--muted); padding: 5px 8px 5px 0; width: 45%; }
+.kv td { padding: 5px 0; font-variant-numeric: tabular-nums; }
+.kv tr + tr { border-top: 1px solid var(--line); }
+.mono td { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+.pill { display: inline-block; font-size: 12.5px; font-weight: 600; padding: 2px 10px; border-radius: 999px;
+        background: var(--bg); color: var(--muted); vertical-align: middle; }
+.pill.ok { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
+.pill.warn { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+.pill.bad { background: color-mix(in srgb, var(--bad) 15%, transparent); color: var(--bad); }
+.t-ok { color: var(--ok); } .t-warn { color: var(--warn); } .t-bad { color: var(--bad); }
+canvas { width: 100%; display: block; }
+.us { display: grid; grid-template-columns: 130px 1fr 70px; gap: 10px; align-items: center; padding: 6px 0; }
+.us .bar { height: 12px; background: var(--bg); border-radius: 6px; overflow: hidden; }
+.us .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .15s; }
+.us .bar i.near { background: var(--bad); }
+.us b { text-align: right; font-variant-numeric: tabular-nums; }
+.euler { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
+.euler div { background: var(--bg); border-radius: 10px; padding: 10px 4px; }
+.euler small { display: block; color: var(--muted); }
+.euler b { font-size: 24px; font-variant-numeric: tabular-nums; }
+.calib { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.calib div { text-align: center; }
+.calib small { color: var(--muted); display: block; }
+.dots { display: flex; gap: 4px; justify-content: center; margin-top: 4px; }
+.dots i { width: 14px; height: 14px; border-radius: 50%; background: var(--line); }
+.dots i.on { background: var(--ok); }
+button.link { border: 0; background: none; color: var(--accent); cursor: pointer; font: inherit; }
+.login { display: grid; place-items: center; min-height: 100vh; padding: 16px; }
+.login-card { width: 100%; max-width: 340px; display: grid; gap: 8px; }
+.login-card input { font: inherit; padding: 10px; border-radius: 8px; border: 1px solid var(--line);
+                    background: var(--bg); color: var(--ink); }
+.login-card button { font: inherit; padding: 10px; border-radius: 8px; border: 0; background: var(--accent);
+                     color: #fff; font-weight: 600; cursor: pointer; }
+.err { color: var(--bad); min-height: 1.4em; margin: 0; }
+@media (max-width: 520px) { .us { grid-template-columns: 105px 1fr 60px; } .big { font-size: 34px; } }

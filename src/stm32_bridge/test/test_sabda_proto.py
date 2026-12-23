@@ -2,7 +2,7 @@
 import struct
 import unittest
 
-import sabda_proto as sp
+from stm32_bridge import sabda_proto as sp
 
 
 class TestCrc(unittest.TestCase):

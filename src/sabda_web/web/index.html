@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SABDA · Uji &amp; Kalibrasi</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <div class="brand">SABDA <span class="muted">SB-01</span></div>
+  <nav id="tabs">
+    <button data-tab="dash" class="active">Dashboard</button>
+    <button data-tab="sensor">Sensor</button>
+    <button data-tab="motor">Uji Motor</button>
+    <button data-tab="servo">Servo</button>
+    <button data-tab="speaker">Speaker</button>
+    <button data-tab="nav">Navigasi &amp; Log</button>
+  </nav>
+  <div class="right"><span id="conn" class="pill bad">terputus</span>
+    <button id="logout" class="link">Keluar</button></div>
+</header>
+
+<main>
+<!-- ============================ DASHBOARD ============================ -->
+<section id="tab-dash" class="tab active">
+  <div class="grid">
+    <div class="card">
+      <h2>Raspberry Pi</h2>
+      <div class="big"><span id="pi-temp">–</span><small> °C</small></div>
+      <canvas id="temp-chart" height="90" aria-label="Grafik suhu CPU 10 menit"></canvas>
+      <p class="muted small">Suhu CPU 10 menit terakhir · hijau &lt; 70 °C · kuning 70–80 · merah ≥ 80 (throttle 85 °C)</p>
+      <table class="kv">
+        <tr><th>Kipas</th><td id="pi-fan">–</td></tr>
+        <tr><th>Throttling</th><td id="pi-thr">–</td></tr>
+        <tr><th>CPU</th><td id="pi-cpu">–</td></tr>
+        <tr><th>RAM</th><td id="pi-mem">–</td></tr>
+        <tr><th>Uptime</th><td id="pi-up">–</td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <h2>STM32</h2>
+      <div class="big"><span id="st-state" class="pill">–</span></div>
+      <table class="kv">
+        <tr><th>Pesan</th><td id="st-msg">–</td></tr>
+        <tr><th>Flag</th><td id="st-flags">–</td></tr>
+        <tr><th>Frame diterima STM32</th><td id="st-rx">–</td></tr>
+        <tr><th>CRC error</th><td id="st-crc">–</td></tr>
+        <tr><th>Uptime STM32</th><td id="st-up">–</td></tr>
+        <tr><th>Encoder kiri / kanan</th><td id="st-enc">–</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== SENSOR ============================= -->
+<section id="tab-sensor" class="tab">
+  <div class="grid">
+    <div class="card">
+      <h2>Ultrasonic HC-SR04 <span class="muted small">(0–4 m)</span></h2>
+      <div id="us-list"></div>
+      <p class="muted small">"–" = tidak ada gema / di luar jangkauan / sensor belum terpasang.</p>
+    </div>
+    <div class="card">
+      <h2>BNO055 <span id="imu-state" class="pill">–</span></h2>
+      <div class="euler">
+        <div><small>Heading</small><b id="e-head">–</b></div>
+        <div><small>Roll</small><b id="e-roll">–</b></div>
+        <div><small>Pitch</small><b id="e-pitch">–</b></div>
+      </div>
+      <h3>Kalibrasi <span class="muted small">(0 = belum, 3 = penuh)</span></h3>
+      <div class="calib" id="calib"></div>
+      <h3>Nilai mentah</h3>
+      <table class="kv mono">
+        <tr><th>Accel (m/s²)</th><td id="r-acc">–</td></tr>
+        <tr><th>Gyro (°/s)</th><td id="r-gyr">–</td></tr>
+        <tr><th>Mag (µT)</th><td id="r-mag">–</td></tr>
+        <tr><th>Quaternion w,x,y,z</th><td id="r-quat">–</td></tr>
+        <tr><th>Suhu sensor</th><td id="r-temp">–</td></tr>
+        <tr><th>Umur data</th><td id="r-age">–</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section id="tab-motor" class="tab"><div class="card"><h2>Uji Motor</h2>
+  <p class="muted">Menyusul: uji PWM per roda (roda diangkat), cek encoder, penyamaan kiri–kanan.</p></div></section>
+<section id="tab-servo" class="tab"><div class="card"><h2>Servo Pan-Tilt</h2>
+  <p class="muted">Menyusul: kalibrasi MG996R lewat PCA9685 (menunggu masalah 3,3 V PCA9685 beres).</p></div></section>
+<section id="tab-speaker" class="tab"><div class="card"><h2>Speaker</h2>
+  <p class="muted">Menyusul: nada uji &amp; file WAV lewat PCM5102.</p></div></section>
+<section id="tab-nav" class="tab"><div class="card"><h2>Navigasi &amp; Log</h2>
+  <p class="muted">Menyusul: peta, scan LIDAR, kamera, 4 ruangan tujuan, log.</p></div></section>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>

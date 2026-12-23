@@ -1,0 +1,206 @@
+"""stm32_bridge: UART STM32 (/dev/ttyAMA0, 230400) <-> topic ROS2.
+
+Publish:
+  /imu/data            sensor_msgs/Imu            orientasi (NDOF) + gyro + accel
+  /imu/mag             sensor_msgs/MagneticField
+  /imu/euler           geometry_msgs/Vector3Stamped   x=roll, y=pitch, z=heading (derajat, nilai BNO055)
+  /imu/temp            sensor_msgs/Temperature
+  /ultrasonic/<nama>   sensor_msgs/Range          5 sensor, nama dari parameter ultrasonic_names
+  /encoder/ticks       std_msgs/Int32MultiArray   [kiri, kanan]
+  /stm32/status        diagnostic_msgs/DiagnosticStatus (flag, CRC error, kalibrasi BNO055, umur data)
+
+Kirim HEARTBEAT ke STM32 tiap 50 ms. Node ini belum mengirim perintah gerak:
+motor tetap mati (firmware hanya menyalakan motor lewat MOTOR_PWM).
+"""
+import math
+import threading
+import time
+
+import rclpy
+import serial
+from diagnostic_msgs.msg import DiagnosticStatus, KeyValue
+from geometry_msgs.msg import Vector3Stamped
+from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
+from sensor_msgs.msg import Imu, MagneticField, Range, Temperature
+from std_msgs.msg import Int32MultiArray
+
+from stm32_bridge import sabda_proto as sp
+
+DEG2RAD = math.pi / 180.0
+
+
+class Stm32Bridge(Node):
+    def __init__(self):
+        super().__init__('stm32_bridge')
+        self.port = self.declare_parameter('port', '/dev/ttyAMA0').value
+        self.baud = self.declare_parameter('baudrate', 230400).value
+        self.names = list(self.declare_parameter(
+            'ultrasonic_names',
+            ['front', 'front_right', 'front_left', 'right', 'left']).value)
+        self.imu_frame = self.declare_parameter('imu_frame', 'imu_link').value
+
+        q = qos_profile_sensor_data
+        self.pub_imu = self.create_publisher(Imu, 'imu/data', q)
+        self.pub_mag = self.create_publisher(MagneticField, 'imu/mag', q)
+        self.pub_eul = self.create_publisher(Vector3Stamped, 'imu/euler', q)
+        self.pub_temp = self.create_publisher(Temperature, 'imu/temp', q)
+        self.pub_us = [self.create_publisher(Range, f'ultrasonic/{n}', q) for n in self.names]
+        self.pub_enc = self.create_publisher(Int32MultiArray, 'encoder/ticks', 10)
+        self.pub_status = self.create_publisher(DiagnosticStatus, 'stm32/status', 10)
+
+        self.ser = None
+        self.seq = 0
+        self.lock = threading.Lock()
+        self.last_rx = 0.0
+        self.last_imu = 0.0
+        self.calib = None
+        self.stats = {'frames': 0, 'unknown': 0}
+
+        self.create_timer(0.05, self.send_heartbeat)
+        self.create_timer(1.0, self.watchdog)
+        self.reader = threading.Thread(target=self.read_loop, daemon=True)
+        self.reader.start()
+
+    # ------------------------------------------------------------------ serial
+    def open_serial(self):
+        try:
+            self.ser = serial.Serial(self.port, self.baud, timeout=0.05)
+            self.get_logger().info(f'UART terbuka: {self.port} @ {self.baud}')
+        except serial.SerialException as e:
+            self.ser = None
+            self.get_logger().warn(f'Gagal membuka {self.port}: {e}', throttle_duration_sec=10.0)
+
+    def write(self, data: bytes):
+        with self.lock:
+            if self.ser is None:
+                return
+            try:
+                self.ser.write(data)
+            except serial.SerialException as e:
+                self.get_logger().warn(f'Tulis UART gagal: {e}')
+                self.ser = None
+
+    def send_heartbeat(self):
+        self.seq = (self.seq + 1) & 0xFF
+        self.write(sp.encode(sp.HEARTBEAT, self.seq))
+
+    def read_loop(self):
+        parser = sp.Parser()
+        while rclpy.ok():
+            if self.ser is None:
+                self.open_serial()
+                if self.ser is None:
+                    time.sleep(1.0)
+                    continue
+            try:
+                data = self.ser.read(512)
+            except (serial.SerialException, TypeError, AttributeError):
+                self.ser = None
+                continue
+            for frame in parser.feed(data):
+                self.last_rx = time.monotonic()
+                self.stats['frames'] += 1
+                self.handle(sp.decode(frame))
+
+    # ------------------------------------------------------------- publishing
+    def handle(self, d: dict):
+        t = d.get('type')
+        now = self.get_clock().now().to_msg()
+        if t == 'IMU':
+            self.publish_imu(d, now)
+        elif t == 'ULTRASONIC':
+            for pub, name, m in zip(self.pub_us, self.names, d['m']):
+                r = Range()
+                r.header.stamp = now
+                r.header.frame_id = f'us_{name}'
+                r.radiation_type = Range.ULTRASOUND
+                r.field_of_view = 15.0 * DEG2RAD
+                r.min_range, r.max_range = 0.02, 4.0
+                r.range = m if m is not None else math.inf    # REP-117: tak ada gema = +inf
+                pub.publish(r)
+        elif t == 'ENCODER':
+            self.pub_enc.publish(Int32MultiArray(data=[d['left'], d['right']]))
+        elif t == 'STATUS':
+            self.publish_status(d)
+        elif t == 'ACK':
+            if d['result'] != 'OK':
+                self.get_logger().warn(f"STM32 ACK 0x{d['for']:02X}: {d['result']}")
+        else:
+            self.stats['unknown'] += 1
+
+    def publish_imu(self, d, now):
+        self.last_imu = time.monotonic()
+        self.calib = d['calib']
+        w, x, y, z = d['quat_wxyz']
+        m = Imu()
+        m.header.stamp = now
+        m.header.frame_id = self.imu_frame
+        m.orientation.w, m.orientation.x, m.orientation.y, m.orientation.z = w, x, y, z
+        g = d['gyr_dps']
+        m.angular_velocity.x, m.angular_velocity.y, m.angular_velocity.z = (v * DEG2RAD for v in g)
+        a = d['acc_ms2']
+        m.linear_acceleration.x, m.linear_acceleration.y, m.linear_acceleration.z = a
+        self.pub_imu.publish(m)
+
+        mg = MagneticField()
+        mg.header = m.header
+        mg.magnetic_field.x, mg.magnetic_field.y, mg.magnetic_field.z = (v * 1e-6 for v in d['mag_uT'])
+        self.pub_mag.publish(mg)
+
+        e = Vector3Stamped()
+        e.header = m.header
+        e.vector.x = d['euler_deg']['roll']
+        e.vector.y = d['euler_deg']['pitch']
+        e.vector.z = d['euler_deg']['heading']
+        self.pub_eul.publish(e)
+
+        tp = Temperature()
+        tp.header = m.header
+        tp.temperature = float(d['temp_c'])
+        self.pub_temp.publish(tp)
+
+    def publish_status(self, d):
+        s = DiagnosticStatus()
+        s.name = 'stm32'
+        s.hardware_id = 'nucleo-f446re'
+        flags = d['flags']
+        if 'ESTOP' in flags:
+            s.level, s.message = DiagnosticStatus.ERROR, 'E-STOP aktif'
+        elif 'FAILSAFE' in flags:
+            s.level, s.message = DiagnosticStatus.WARN, 'Failsafe (tidak ada perintah)'
+        else:
+            s.level, s.message = DiagnosticStatus.OK, 'OK'
+        kv = {
+            'flags': ','.join(flags) or '-',
+            'imu_ok': str('IMU_OK' in flags).lower(),
+            'crc_errors': str(d['crc_errors']),
+            'rx_frames': str(d['rx_frames']),
+            'uptime_ms': str(d['uptime_ms']),
+            'imu_age_s': f'{time.monotonic() - self.last_imu:.1f}' if self.last_imu else 'inf',
+        }
+        if self.calib:
+            kv.update({f'calib_{k}': str(v) for k, v in self.calib.items()})
+        s.values = [KeyValue(key=k, value=v) for k, v in kv.items()]
+        self.pub_status.publish(s)
+
+    def watchdog(self):
+        if self.last_rx and time.monotonic() - self.last_rx > 1.0:
+            self.get_logger().warn('Tidak ada data dari STM32 > 1 s', throttle_duration_sec=5.0)
+
+
+def main():
+    rclpy.init()
+    node = Stm32Bridge()
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        if rclpy.ok():
+            rclpy.shutdown()
+
+
+if __name__ == '__main__':
+    main()
