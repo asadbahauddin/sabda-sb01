@@ -47,6 +47,22 @@ Toolchain: STM32CubeIDE + HAL, **bare-metal** (tanpa RTOS) dengan scheduler berb
 | Timer µs ultrasonic | — | TIM6 (1 MHz) | Ukur lebar pulsa echo |
 | LED status | PA5 | GPIO (LD2) | Pola kedip = status |
 
+### 2.1 Verifikasi pinout (2026-12-24)
+Sumber: database MCU STM32CubeMX 6.15 (`db/mcu/STM32F446R(C-E)Tx.xml`, LQFP64) dan datasheet **DS10693 Rev 11** (Mei 2026).
+
+| Klaim | Hasil | Sumber |
+|---|---|---|
+| Fungsi alternatif: TIM4_CH1–4 di PB6–PB9; TIM5_CH1/2 di PA0/PA1; TIM2_CH1/2 di PA15/PB3; I2C2_SCL di PB10, I2C2_SDA di PC12 (juga PB3); TIM3_CH1/2 di PA6/PA7; USART1 TX/RX di PA9/PA10; USART2 di PA2/PA3 | Semua **cocok** | CubeMX DB |
+| PB11 di LQFP64 | **Tidak ada** | CubeMX DB (pin tidak terdaftar) |
+| Pin ECHO PB12, PB13, PB14, PB15, PC8 | I/O **FT** (5 V tolerant) | DS10693 Table 10, hal. 51–52 |
+| PA9, PA10, PB10, PC12, PA0, PA15, PB3, PC0 | I/O FT | DS10693 Table 10, hal. 47–54 |
+| PC6 | I/O **FTf** (5 V tolerant, I2C FM+) | DS10693 Table 10, hal. 52 |
+| Arti FT | "5 V tolerant I/O" | DS10693 Table 9 (legenda), hal. 45 |
+| V_IN maks pin FT | **5,5 V** pada 2 V ≤ VDD ≤ 3,6 V (min −0,3 V); 5,2 V jika 1,7 V ≤ VDD < 2 V | DS10693 Table 16 *General operating conditions*, hal. 76 |
+| Syarat agar tahan > VDD+0,3 V | **Pull-up/pull-down internal harus dimatikan** | DS10693 Table 16, catatan 7 |
+
+Konsekuensi untuk firmware: pin ECHO HC-SR04 dikonfigurasi **EXTI tanpa pull (`GPIO_NOPULL`)**. Echo 5 V boleh langsung ke pin FT, tetapi pembagi tegangan tetap disarankan sebagai margin. PC2 dipakai sebagai output TRIG, jadi toleransi 5 V-nya tidak relevan.
+
 ---
 
 ## 3. Protokol UART Pi ↔ STM32
