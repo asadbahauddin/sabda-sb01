@@ -3,6 +3,8 @@
 #include "link.h"
 #include "motor.h"
 #include "encoder.h"
+#include "bno055.h"
+#include "ultrasonic.h"
 #include <stdio.h>
 
 static uint32_t last_rx_ms;        /* frame valid terakhir */
@@ -86,7 +88,30 @@ static uint8_t status_flags(uint32_t now)
     if (failsafe_active(now)) fl |= STATUS_FAILSAFE;
     if (estop)                fl |= STATUS_ESTOP;
     if (motor_is_enabled())   fl |= STATUS_MOTOR_EN;
+    if (bno055_ok())          fl |= STATUS_IMU_OK;
     return fl;
+}
+
+static void send_imu(void)
+{
+    const bno055_data_t *d = bno055_data();
+    uint8_t p[34], *q = p;
+    for (int i = 0; i < 3; i++) { put_u16(q, (uint16_t)d->acc[i]); q += 2; }
+    for (int i = 0; i < 3; i++) { put_u16(q, (uint16_t)d->gyr[i]); q += 2; }
+    for (int i = 0; i < 3; i++) { put_u16(q, (uint16_t)d->mag[i]); q += 2; }
+    for (int i = 0; i < 3; i++) { put_u16(q, (uint16_t)d->eul[i]); q += 2; }
+    for (int i = 0; i < 4; i++) { put_u16(q, (uint16_t)d->quat[i]); q += 2; }
+    *q++ = (uint8_t)d->temp_c;
+    *q++ = d->calib;
+    link_send(MSG_IMU, p, sizeof p);
+}
+
+static void send_ultrasonic(void)
+{
+    uint8_t p[2 * US_COUNT + 1];
+    for (int i = 0; i < US_COUNT; i++) put_u16(&p[2 * i], ultrasonic_mm(i));
+    p[2 * US_COUNT] = ultrasonic_valid_mask();
+    link_send(MSG_ULTRASONIC, p, sizeof p);
 }
 
 static void send_status(uint32_t now)
@@ -124,13 +149,15 @@ void app_init(void)
     motor_init();
     encoder_init();
     link_init();
-    printf("\r\nSABDA STM32 fw tahap 1 | clock %s %lu Hz\r\n",
+    bno055_init();
+    ultrasonic_init();
+    printf("\r\nSABDA STM32 fw tahap 2 | clock %s %lu Hz\r\n",
            board_clock_hse ? "HSE" : "HSI (cadangan)", (unsigned long)HAL_RCC_GetSysClockFreq());
 }
 
 void app_loop(void)
 {
-    uint32_t t_status = 0, t_enc = 0, t_dbg = 0;
+    uint32_t t_status = 0, t_enc = 0, t_dbg = 0, t_us = 0;
 
     for (;;) {
         uint32_t now = HAL_GetTick();
@@ -145,8 +172,12 @@ void app_loop(void)
             stop_motion();
         }
 
+        if (bno055_update(now)) send_imu();          /* 50 Hz bila sensor ok */
+        ultrasonic_update(now);
+
         if (now - t_enc >= ENCODER_PERIOD_MS)  { t_enc = now;    send_encoder(now); }
         if (now - t_status >= STATUS_PERIOD_MS) { t_status = now; send_status(now); }
+        if (now - t_us >= ULTRASONIC_PERIOD_MS) { t_us = now;    send_ultrasonic(); }
         link_flush();
 
         if (now - t_dbg >= DEBUG_PERIOD_MS) {
@@ -157,6 +188,18 @@ void app_loop(void)
                    (long)encoder_left(), (long)encoder_right(),
                    motor_get(MOTOR_LEFT), motor_get(MOTOR_RIGHT),
                    st->frames_ok, st->crc_errors);
+            const bno055_data_t *b = bno055_data();
+            if (bno055_ok())
+                printf("  IMU@0x%02X head=%d.%d roll=%d pitch=%d deg acc=%d,%d,%d cm/s2 calib S%u G%u A%u M%u T=%dC err=%u\r\n",
+                       bno055_addr(), b->eul[0] / 16, (b->eul[0] % 16) * 10 / 16, b->eul[1] / 16, b->eul[2] / 16,
+                       b->acc[0], b->acc[1], b->acc[2],
+                       (b->calib >> 6) & 3, (b->calib >> 4) & 3, (b->calib >> 2) & 3, b->calib & 3,
+                       b->temp_c, bno055_errors());
+            else
+                printf("  IMU: BNO055 tidak terdeteksi (err=%u)\r\n", bno055_errors());
+            printf("  US mm: %u %u %u %u %u (valid 0x%02X)\r\n",
+                   ultrasonic_mm(0), ultrasonic_mm(1), ultrasonic_mm(2), ultrasonic_mm(3), ultrasonic_mm(4),
+                   ultrasonic_valid_mask());
         }
         update_led(now);
     }

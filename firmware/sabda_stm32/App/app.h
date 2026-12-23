@@ -14,6 +14,7 @@
 #define PWM_MAX_DURATION   5000u
 #define STATUS_PERIOD_MS   100u   /* 10 Hz */
 #define ENCODER_PERIOD_MS  20u    /* 50 Hz */
+#define ULTRASONIC_PERIOD_MS 100u /* 10 Hz (nilai terbaru tiap sensor) */
 #define DEBUG_PERIOD_MS    1000u
 
 void app_init(void);

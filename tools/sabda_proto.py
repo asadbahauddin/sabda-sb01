@@ -22,6 +22,8 @@ ESTOP_RESET = 0x41
 # STM32 -> Pi
 STATUS = 0x81
 ENCODER = 0x82
+ULTRASONIC = 0x83
+IMU = 0x84
 ACK = 0x8F
 
 ACK_RESULT = {0: "OK", 1: "DITOLAK", 2: "PESAN TIDAK DIKENAL", 3: "PANJANG SALAH"}
@@ -118,6 +120,22 @@ def decode(frame: Frame) -> dict:
     if frame.msg_id == ENCODER and len(p) == 12:
         left, right, t_ms = struct.unpack("<iiI", p)
         return {"type": "ENCODER", "left": left, "right": right, "t_ms": t_ms}
+    if frame.msg_id == ULTRASONIC and len(p) == 11:
+        *mm, mask = struct.unpack("<5HB", p)
+        return {"type": "ULTRASONIC",
+                "m": [mm[i] / 1000.0 if mask & (1 << i) else None for i in range(5)]}
+    if frame.msg_id == IMU and len(p) == 34:
+        v = struct.unpack("<16hbB", p)
+        acc, gyr, mag, eul, quat = v[0:3], v[3:6], v[6:9], v[9:12], v[12:16]
+        cal = v[17]
+        return {"type": "IMU",
+                "acc_ms2": [a / 100.0 for a in acc],          # 100 LSB = 1 m/s^2
+                "gyr_dps": [g / 16.0 for g in gyr],           # 16 LSB = 1 dps
+                "mag_uT": [m / 16.0 for m in mag],            # 16 LSB = 1 uT
+                "euler_deg": {"heading": eul[0] / 16.0, "roll": eul[1] / 16.0, "pitch": eul[2] / 16.0},
+                "quat_wxyz": [q / 16384.0 for q in quat],     # 2^14 LSB = 1
+                "temp_c": v[16],
+                "calib": {"sys": cal >> 6 & 3, "gyr": cal >> 4 & 3, "acc": cal >> 2 & 3, "mag": cal & 3}}
     if frame.msg_id == ACK and len(p) == 3:
         msg_id, seq, result = struct.unpack("<BBB", p)
         return {"type": "ACK", "for": msg_id, "seq": seq,

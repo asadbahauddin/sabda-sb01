@@ -67,5 +67,22 @@ class TestParser(unittest.TestCase):
         self.assertEqual(sp.decode(f)["flags"], ["FAILSAFE", "ESTOP"])
 
 
+    def test_ultrasonic_valid_mask(self):
+        p = struct.pack("<5HB", 1234, 0, 500, 0, 4000, 0b10101)
+        d = sp.decode(sp.Frame(sp.ULTRASONIC, 0, p))
+        self.assertEqual(d["m"], [1.234, None, 0.5, None, 4.0])
+
+    def test_imu_skala(self):
+        p = struct.pack("<16hbB", 981, 0, -981, 16, -32, 0, 400, 0, -160, 1440, -16, 8,
+                        16384, 0, 0, -16384, 31, 0b11100100)
+        d = sp.decode(sp.Frame(sp.IMU, 0, p))
+        self.assertAlmostEqual(d["acc_ms2"][0], 9.81)
+        self.assertEqual(d["gyr_dps"][:2], [1.0, -2.0])
+        self.assertEqual(d["mag_uT"][0], 25.0)
+        self.assertEqual(d["euler_deg"], {"heading": 90.0, "roll": -1.0, "pitch": 0.5})
+        self.assertEqual(d["quat_wxyz"], [1.0, 0.0, 0.0, -1.0])
+        self.assertEqual(d["temp_c"], 31)
+        self.assertEqual(d["calib"], {"sys": 3, "gyr": 2, "acc": 1, "mag": 0})
+
 if __name__ == "__main__":
     unittest.main()

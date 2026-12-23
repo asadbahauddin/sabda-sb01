@@ -1,5 +1,6 @@
 #include "main.h"
 #include "board.h"
+#include "ultrasonic.h"
 
 /* Fault apa pun -> matikan motor lewat Error_Handler */
 void NMI_Handler(void)        { }
@@ -19,3 +20,5 @@ void SysTick_Handler(void)
 void DMA2_Stream2_IRQHandler(void) { HAL_DMA_IRQHandler(&hdma_usart1_rx); }
 void DMA2_Stream7_IRQHandler(void) { HAL_DMA_IRQHandler(&hdma_usart1_tx); }
 void USART1_IRQHandler(void)       { HAL_UART_IRQHandler(&huart1); }
+void TIM4_IRQHandler(void)         { ultrasonic_tim4_isr(); }
+void TIM8_CC_IRQHandler(void)      { ultrasonic_tim8_isr(); }

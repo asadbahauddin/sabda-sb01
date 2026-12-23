@@ -35,6 +35,9 @@ enum {
 enum {
     MSG_STATUS  = 0x81, /* uint8 flags, uint16 crc_errors, uint16 rx_frames, uint32 uptime_ms */
     MSG_ENCODER = 0x82, /* int32 left, int32 right, uint32 t_ms */
+    MSG_ULTRASONIC = 0x83, /* uint16 mm[5] (US1..US5, 0 = tidak valid), uint8 valid_mask */
+    MSG_IMU     = 0x84, /* int16 acc[3], gyr[3], mag[3], eul[3] (heading,roll,pitch), quat[4] (w,x,y,z),
+                           int8 temp_c, uint8 calib -- nilai mentah BNO055 (lihat bno055.h) */
     MSG_ACK     = 0x8F, /* uint8 msg_id, uint8 seq, uint8 result */
 };
 
