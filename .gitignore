@@ -20,3 +20,6 @@ Thumbs.db
 .env
 network-config
 user-data
+
+# paket pihak ketiga (lihat src/THIRD_PARTY.md)
+src/ydlidar_ros2_driver/
