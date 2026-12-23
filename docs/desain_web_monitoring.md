@@ -60,6 +60,7 @@ Alasan memilih arsitektur ini (dari perbandingan v1) tetap berlaku: beban CPU te
 - Kamera MJPEG (≤ 10 fps, 640×480)
 - Status koneksi STM32 (heartbeat, failsafe aktif/tidak), status E-STOP
 - Perintah suara terakhir: transkrip + JSON intent + latensi
+- **Kesehatan Raspberry Pi**: suhu CPU (°C) dengan grafik 10 menit terakhir, RPM kipas, status throttling/under-voltage, beban CPU dan RAM. Warna: hijau < 70 °C, kuning 70–80 °C, merah ≥ 80 °C (Pi 5 mulai menurunkan clock di 85 °C). Berguna untuk melihat efek Whisper + LLM saat inferensi suara.
 
 ### 4.2 Uji Motor — 3 tahap (roda diangkat), lalu uji lantai
 | Tahap | Tujuan | Kontrol di web | Data ditampilkan |
@@ -105,7 +106,7 @@ src/
 │   ├── srv/CalibSave.srv        # jenis kalibrasi + nilai → simpan ke flash STM32
 │   └── srv/PlaySound.srv        # jenis (tone/sweep/file), frekuensi, durasi, kanal
 ├── sabda_web/                   # ament_python: gateway + frontend
-│   ├── sabda_web/{main,ros_gateway,safety,auth,api_http,api_ws,schemas}.py
+│   ├── sabda_web/{main,ros_gateway,safety,auth,api_http,api_ws,schemas,sysmon}.py
 │   ├── web/index.html, css/, js/{app,dashboard,motor,servo,sensor,speaker,nav,log}.js
 │   ├── config/web.yaml, config/rooms.yaml
 │   ├── launch/web.launch.py
@@ -132,6 +133,11 @@ src/
 | `/camera/image_raw/compressed` | `sensor_msgs/CompressedImage` | node kamera |
 | `/voice/command`, `/voice_busy` | `sabda_interfaces/VoiceCommand`, `std_msgs/Bool` | pipeline suara |
 | `/rosout` | `rcl_interfaces/Log` | semua node |
+
+Data kesehatan Pi **tidak lewat ROS**: `sabda_web` membacanya langsung tiap 1 detik dari
+`/sys/class/thermal/thermal_zone0/temp` (suhu), `/sys/devices/platform/cooling_fan/hwmon/*/fan1_input` (RPM kipas),
+`vcgencmd get_throttled` (throttling/under-voltage) dan `/proc/loadavg`, `/proc/meminfo`, lalu mengirimnya ke browser lewat WebSocket.
+Modulnya `sabda_web/sysmon.py`. Bacaan sysfs sangat ringan, jadi tidak menambah beban berarti.
 
 ### 6.2 Perintah (dipanggil `sabda_web`)
 | Nama | Tipe | Keterangan |
