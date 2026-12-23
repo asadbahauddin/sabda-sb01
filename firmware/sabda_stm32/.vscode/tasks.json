@@ -1,0 +1,21 @@
+{
+  // Toolchain bawaan STM32CubeIDE 1.19. Ganti path jika CubeIDE dipasang di tempat lain.
+  "version": "2.0.0",
+  "options": {
+    "env": {
+      "PATH": "C:/ST/STM32CubeIDE_1.19.0/STM32CubeIDE/plugins/com.st.stm32cube.ide.mcu.externaltools.gnu-tools-for-stm32.13.3.rel1.win32_1.0.0.202411081344/tools/bin;C:/ST/STM32CubeIDE_1.19.0/STM32CubeIDE/plugins/com.st.stm32cube.ide.mcu.externaltools.make.win32_2.2.0.202409170845/tools/bin;${env:PATH}"
+    }
+  },
+  "tasks": [
+    { "label": "SABDA: build", "type": "shell", "command": "make -j8",
+      "group": { "kind": "build", "isDefault": true }, "problemMatcher": ["$gcc"] },
+    { "label": "SABDA: flash lewat Pi", "type": "shell", "command": "make flash-pi",
+      "dependsOn": "SABDA: build", "problemMatcher": [] },
+    { "label": "SABDA: GDB server di Pi", "type": "shell", "command": "make debug-server-pi",
+      "isBackground": true, "problemMatcher": [] },
+    { "label": "SABDA: serial log lewat Pi", "type": "shell", "command": "make serial-pi",
+      "problemMatcher": [] },
+    { "label": "SABDA: flash lokal (USB laptop)", "type": "shell", "command": "make flash",
+      "dependsOn": "SABDA: build", "problemMatcher": [] }
+  ]
+}

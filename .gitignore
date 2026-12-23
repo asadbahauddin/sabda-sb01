@@ -23,3 +23,6 @@ user-data
 
 # paket pihak ketiga (lihat src/THIRD_PARTY.md)
 src/ydlidar_ros2_driver/
+
+# konfigurasi VS Code firmware (build/flash/debug lewat Pi) ikut di-commit
+!firmware/sabda_stm32/.vscode/

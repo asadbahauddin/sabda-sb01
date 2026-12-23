@@ -52,8 +52,25 @@ $(BUILD)/%.bin: $(BUILD)/%.elf
 flash: $(BUILD)/$(TARGET).elf
 	STM32_Programmer_CLI -c port=SWD -w $< -v -rst
 
+# ---- Lewat Raspberry Pi (Nucleo dicolok ke USB Pi, OpenOCD di Pi) ----
+PI      ?= asad@sabda
+OCD_CFG := -f board/st_nucleo_f4.cfg
+
+# Build di laptop, kirim ELF ke Pi, flash + verifikasi + reset
+flash-pi: $(BUILD)/$(TARGET).elf
+	scp $< $(PI):/tmp/$(TARGET).elf
+	ssh $(PI) 'openocd $(OCD_CFG) -c "program /tmp/$(TARGET).elf verify reset exit"'
+
+# GDB server di Pi, hanya di alamat Tailscale (port 3333). Biarkan jalan selama debug.
+debug-server-pi:
+	ssh -t $(PI) 'openocd $(OCD_CFG) -c "bindto $$(tailscale ip -4)"'
+
+# Log debug USART2 (ST-LINK VCP) dibaca di Pi. Keluar: Ctrl+]
+serial-pi:
+	ssh -t $(PI) 'python3 -m serial.tools.miniterm --raw /dev/ttyACM0 115200'
+
 clean:
 	rm -rf $(BUILD)
 
 -include $(OBJS:.o=.d)
-.PHONY: all flash clean
+.PHONY: all flash clean flash-pi debug-server-pi serial-pi
