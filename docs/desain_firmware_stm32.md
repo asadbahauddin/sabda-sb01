@@ -163,5 +163,17 @@ Menurut PCB, STM32 tersambung ke **GPIO14/15** Pi (pin 8 & 10). Semua butir di b
 
 ---
 
-## 8. Pertanyaan
-Lihat percakapan; jawaban akan disalin ke sini.
+## 8. Keputusan (dijawab 2026-12-24)
+| Hal | Keputusan |
+|---|---|
+| Kalibrasi servo | Disimpan di **Pi** (YAML, ikut Git), karena servo ada di PCA9685 milik Pi |
+| Kalibrasi motor & encoder | Disimpan di **flash STM32** |
+| Servo | **MG996R** ×2, fungsi pan-tilt kamera. ⚠️ Stall MG996R bisa ~2,5 A per servo di rail 5 V yang sama dengan STM32/sensor (PCB J2) → disarankan buck terpisah untuk V+ servo |
+| Motor | **PG36** (planetary 36 mm + encoder). Rasio & PPR tergantung varian → **diukur** di uji motor tahap 2 (tick per 1 putaran roda), lalu disimpan sebagai meter/tick per roda |
+| Penyamaan kiri–kanan | Keduanya: faktor PWM per roda **dan** meter/tick per roda |
+| ADC PA4 | **Diabaikan** (tidak diinisialisasi) |
+| Baudrate | 230400 (boleh diturunkan ke 115200 kalau bermasalah) |
+| Speaker | Mono; nada tes + file WAV |
+| ROS_DOMAIN_ID | 17 (dipasang di Pi saat online) |
+
+Data yang masih perlu: diameter roda & jarak antar roda (untuk odometri), tegangan suplai encoder PG36 & jenis output (push-pull/open-collector).
