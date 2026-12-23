@@ -10,11 +10,10 @@ Toolchain: STM32CubeIDE + HAL, **bare-metal** (tanpa RTOS) dengan scheduler berb
 ## 1. Tugas firmware
 | Fungsi | Detail |
 |---|---|
-| Motor | 2× BTS7960, PWM 20 kHz (tidak terdengar), arah lewat RPWM/LPWM |
-| Encoder | 2 roda, quadrature, timer hardware 32-bit (tidak ada pulsa hilang) |
-| Ultrasonic | 5× HC-SR04, ditembak bergiliran (hindari crosstalk) |
+| Motor | 2× BTS7960, PWM 20 kHz (TIM1 & TIM12), arah lewat RPWM/LPWM, satu pin EN bersama (PC8) |
+| Encoder | 2 roda, quadrature mode encoder hardware: TIM2 (32-bit) & TIM3 (16-bit, diperluas di software) |
+| Ultrasonic | 5× HC-SR04, ditembak bergiliran, echo diukur dengan input capture TIM4 CH1–4 & TIM8 CH2 |
 | IMU | BNO055 via I2C2, nilai mentah + orientasi |
-| Servo | Pan-tilt kamera, PWM 50 Hz |
 | Link Pi | USART1 (PA9 TX, PA10 RX), protokol biner + CRC16 |
 | Debug | USART2 (PA2/PA3) = Virtual COM ST-Link via kabel USB Nucleo |
 | Failsafe | Tidak ada frame valid **200 ms** → motor berhenti |
@@ -22,46 +21,49 @@ Toolchain: STM32CubeIDE + HAL, **bare-metal** (tanpa RTOS) dengan scheduler berb
 
 ---
 
-## 2. Usulan pembagian pin (WAJIB dicocokkan dengan wiring sebenarnya)
+## 2. Pembagian pin — MENGIKUTI PCB carrier board
 
-> Dipilih supaya tidak bentrok dengan pin bawaan Nucleo: PA2/PA3 (VCP ST-Link), PA5 (LED LD2), PC13 (tombol B1), PA13/PA14 (SWD).
+Sumber: `PCB_Build_Reference_Mekpro.txt` Rev 3.0 (24 Nov 2026), bagian E. Wiring PCB adalah acuan; desain usulan v1 dibatalkan.
 
-| Fungsi | Pin | Periferal | Catatan |
-|---|---|---|---|
-| UART ke Pi TX | **PA9** | USART1_TX | Sesuai CLAUDE.md |
-| UART ke Pi RX | **PA10** | USART1_RX | Sesuai CLAUDE.md |
-| Debug VCP | PA2 / PA3 | USART2 | Lewat USB Nucleo, tanpa kabel tambahan |
-| Motor kiri RPWM | PB6 | TIM4_CH1 | 20 kHz |
-| Motor kiri LPWM | PB7 | TIM4_CH2 | |
-| Motor kanan RPWM | PB8 | TIM4_CH3 | |
-| Motor kanan LPWM | PB9 | TIM4_CH4 | |
-| BTS7960 kiri R_EN+L_EN | PC0 | GPIO out | Disatukan; LOW = driver mati (failsafe) |
-| BTS7960 kanan R_EN+L_EN | PC1 | GPIO out | |
-| Encoder kiri A / B | PA0 / PA1 | TIM5_CH1/CH2 (32-bit) | Mode encoder |
-| Encoder kanan A / B | PA15 / PB3 | TIM2_CH1/CH2 (32-bit) | PB3 juga SWO (tidak dipakai) |
-| BNO055 SCL / SDA | PB10 / PC12 | I2C2 | F446RE LQFP64 tidak punya PB11; 400 kHz |
-| Servo pan | PA6 | TIM3_CH1 | 50 Hz |
-| Servo tilt | PA7 | TIM3_CH2 | 50 Hz |
-| HC-SR04 TRIG ×5 | PC2, PC3, PC4, PC5, PC6 | GPIO out | Depan, depan-kanan, depan-kiri, samping-kanan, samping-kiri |
-| HC-SR04 ECHO ×5 | PB12, PB13, PB14, PB15, PC8 | EXTI | Pin 5V-tolerant (FT); pembagi tegangan tetap disarankan |
-| Timer µs ultrasonic | — | TIM6 (1 MHz) | Ukur lebar pulsa echo |
-| LED status | PA5 | GPIO (LD2) | Pola kedip = status |
+| Fungsi | Pin | Periferal / AF | CN Nucleo | Catatan |
+|---|---|---|---|---|
+| UART TX → Pi | PA9 | USART1_TX AF7 | CN10-21 | R 33 Ω seri → Pi GPIO15 (RXD) |
+| UART RX ← Pi | PA10 | USART1_RX AF7 | CN10-33 | R 33 Ω seri ← Pi GPIO14 (TXD) |
+| Motor 1 RPWM | PA8 | TIM1_CH1 AF1 | CN10-23 | Timer advanced (APB2, 180 MHz) → perlu MOE |
+| Motor 1 LPWM | PA11 | TIM1_CH4 AF1 | CN10-14 | |
+| Motor 2 RPWM | PB14 | TIM12_CH1 AF9 | CN10-28 | APB1 (timer clock 90 MHz) |
+| Motor 2 LPWM | PB15 | TIM12_CH2 AF9 | CN10-26 | |
+| MOTOR EN (4× R_EN/L_EN) | PC8 | GPIO out | CN10-2 | R 10k pull-down → default driver OFF |
+| Encoder 1 A/B | PA0 / PA1 | TIM2_CH1/2 AF1 | CN7-28/30 | 32-bit, pull-up 10k ke 3,3 V |
+| Encoder 2 A/B | PA6 / PA7 | TIM3_CH1/2 AF2 | CN10-13/15 | **16-bit** → diperluas ke 32-bit di software |
+| TRIG 1..5 | PC0, PC1, PC2, PC3, PC4 | GPIO out | CN7-38/36/35/37, CN10-34 | |
+| ECHO 1..4 | PB6, PB7, PB8, PB9 | TIM4_CH1–4 AF2 (input capture) | CN10-17, CN7-21, CN10-3, CN10-5 | Lewat pembagi 1k/2k (5 V → 3,33 V) |
+| ECHO 5 | PC7 | TIM8_CH2 AF3 (input capture) | CN10-19 | Pembagi 1k/2k |
+| BNO055 SCL / SDA | PB10 / PC12 | I2C2 AF4 | CN10-25 / CN7-3 | Alamat 0x28, pull-up 4,7k |
+| ADC tegangan bus | PA4 | ADC1_IN4 | CN7-32 | Rasio 1/11 + zener 3,3 V. Tidak dimonitor di web (sudah ada LVD); dibaca sebagai info saja (lihat pertanyaan) |
+| Debug | PA2 / PA3 | USART2 (VCP ST-Link) | — | Tidak dipakai PCB |
+| LED status | PA5 | GPIO (LD2) | — | |
+
+Pin yang tidak boleh dipakai: PA2/PA3 (VCP), PA5 (LD2), PA13/PA14 (SWD), PC13 (B1).
+
+**Bukan di STM32 (dikendalikan Raspberry Pi):**
+| Fungsi | Hubungan | Konsekuensi |
+|---|---|---|
+| Servo pan-tilt (2×) | **PCA9685** di I2C1 Pi (GPIO2/3) | Kontrol & kalibrasi servo dilakukan di Pi, bukan STM32 |
+| Speaker | PCM5102 I2S (GPIO18/19/21) → XH-A232 | Perlu overlay I2S di `config.txt` Pi (aturan 2) |
+| LIDAR | CP2102 → USB Pi | — |
 
 ### 2.1 Verifikasi pinout (2026-12-24)
-Sumber: database MCU STM32CubeMX 6.15 (`db/mcu/STM32F446R(C-E)Tx.xml`, LQFP64) dan datasheet **DS10693 Rev 11** (Mei 2026).
+Sumber: database MCU STM32CubeMX 6.15 (`db/mcu/STM32F446R(C-E)Tx.xml`, LQFP64) dan datasheet **DS10693 Rev 11**.
 
 | Klaim | Hasil | Sumber |
 |---|---|---|
-| Fungsi alternatif: TIM4_CH1–4 di PB6–PB9; TIM5_CH1/2 di PA0/PA1; TIM2_CH1/2 di PA15/PB3; I2C2_SCL di PB10, I2C2_SDA di PC12 (juga PB3); TIM3_CH1/2 di PA6/PA7; USART1 TX/RX di PA9/PA10; USART2 di PA2/PA3 | Semua **cocok** | CubeMX DB |
-| PB11 di LQFP64 | **Tidak ada** | CubeMX DB (pin tidak terdaftar) |
-| Pin ECHO PB12, PB13, PB14, PB15, PC8 | I/O **FT** (5 V tolerant) | DS10693 Table 10, hal. 51–52 |
-| PA9, PA10, PB10, PC12, PA0, PA15, PB3, PC0 | I/O FT | DS10693 Table 10, hal. 47–54 |
-| PC6 | I/O **FTf** (5 V tolerant, I2C FM+) | DS10693 Table 10, hal. 52 |
-| Arti FT | "5 V tolerant I/O" | DS10693 Table 9 (legenda), hal. 45 |
-| V_IN maks pin FT | **5,5 V** pada 2 V ≤ VDD ≤ 3,6 V (min −0,3 V); 5,2 V jika 1,7 V ≤ VDD < 2 V | DS10693 Table 16 *General operating conditions*, hal. 76 |
-| Syarat agar tahan > VDD+0,3 V | **Pull-up/pull-down internal harus dimatikan** | DS10693 Table 16, catatan 7 |
+| TIM1_CH1 PA8, TIM1_CH4 PA11, TIM12_CH1/2 PB14/PB15, TIM2_CH1/2 PA0/PA1, TIM3_CH1/2 PA6/PA7, TIM4_CH1–4 PB6–PB9, TIM8_CH2 PC7, I2C2 PB10/PC12, ADC1_IN4 PA4, USART1 PA9/PA10; PC0–PC4, PC8 tersedia | **24/24 cocok** | CubeMX DB |
+| PB11 di LQFP64 | Tidak ada (karena itu SDA di PC12) | CubeMX DB |
+| Arti FT | 5 V tolerant I/O | DS10693 Table 9, hal. 45 |
+| V_IN maks pin FT | 5,5 V (2 V ≤ VDD ≤ 3,6 V); pull-up/down internal harus mati agar tahan > VDD+0,3 V | DS10693 Table 16 + catatan 7, hal. 76 |
 
-Konsekuensi untuk firmware: pin ECHO HC-SR04 dikonfigurasi **EXTI tanpa pull (`GPIO_NOPULL`)**. Echo 5 V boleh langsung ke pin FT, tetapi pembagi tegangan tetap disarankan sebagai margin. PC2 dipakai sebagai output TRIG, jadi toleransi 5 V-nya tidak relevan.
+Echo HC-SR04 sudah lewat pembagi 1k/2k (≈3,33 V), jadi toleransi 5 V tidak diandalkan.
 
 ---
 
@@ -83,7 +85,6 @@ Konsekuensi untuk firmware: pin ECHO HC-SR04 dikonfigurasi **EXTI tanpa pull (`G
 | 0x01 | HEARTBEAT | — | ≥ 20 Hz; menjaga failsafe tetap tidak aktif |
 | 0x10 | CMD_WHEEL | `float v_left, v_right` (m/s) | Untuk Nav2/teleop (tahap 3, PID kecepatan) |
 | 0x11 | MOTOR_PWM | `int16 left_pm, right_pm` (‰, −1000…1000), `uint16 duration_ms` | Uji motor; berhenti otomatis setelah durasi |
-| 0x20 | SERVO_SET | `uint16 pan_us, tilt_us` | Dibatasi min/max hasil kalibrasi |
 | 0x30 | CALIB_SET | `uint8 key`, `float value` | Ubah nilai kalibrasi di RAM |
 | 0x31 | CALIB_SAVE | — | Tulis ke flash (hanya saat motor berhenti) |
 | 0x32 | CALIB_GET | — | Minta semua nilai kalibrasi |
@@ -98,7 +99,6 @@ Konsekuensi untuk firmware: pin ECHO HC-SR04 dikonfigurasi **EXTI tanpa pull (`G
 | 0x82 | ENCODER | 50 Hz | `int32 ticks_left, ticks_right`, `uint32 t_ms` |
 | 0x83 | IMU | 50 Hz | quaternion, gyro, accel, mag (mentah), status kalibrasi BNO055 (sys/gyro/acc/mag 0–3) |
 | 0x84 | ULTRASONIC | tiap siklus | `uint16 mm[5]` (0xFFFF = timeout) |
-| 0x85 | SERVO_STATE | 10 Hz | `uint16 pan_us, tilt_us` |
 | 0x86 | CALIB_DATA | atas permintaan | semua nilai kalibrasi |
 | 0x8F | ACK | per perintah | `uint8 msg_id, uint8 seq, uint8 result` |
 
@@ -109,8 +109,6 @@ Konsekuensi untuk firmware: pin ECHO HC-SR04 dikonfigurasi **EXTI tanpa pull (`G
 | 0x02 | Faktor PWM roda kanan | 1.000 |
 | 0x03 | Meter per tick roda kiri | dari PPR × gear × diameter |
 | 0x04 | Meter per tick roda kanan | |
-| 0x10–0x12 | Servo pan: min / tengah / max (µs) | 1000 / 1500 / 2000 |
-| 0x13–0x15 | Servo tilt: min / tengah / max (µs) | 1000 / 1500 / 2000 |
 | 0x20 | Offset kalibrasi BNO055 (22 byte) | — |
 
 Catatan: hapus sektor flash F446 memakan ~1–2 detik dan CPU tertahan → `CALIB_SAVE` **ditolak jika motor sedang jalan**.
@@ -136,9 +134,8 @@ firmware/sabda_stm32/            # proyek STM32CubeIDE (.ioc + Core/)
     ├── protocol.c/.h            # parser frame, CRC16, encode/decode pesan
     ├── motor.c/.h               # PWM BTS7960, EN, batas duty
     ├── encoder.c/.h             # TIM2/TIM5 mode encoder
-    ├── ultrasonic.c/.h          # TRIG bergiliran, EXTI + TIM6
+    ├── ultrasonic.c/.h          # TRIG bergiliran, input capture TIM4/TIM8
     ├── bno055.c/.h              # driver I2C BNO055
-    ├── servo.c/.h               # TIM3 50 Hz, batas dari kalibrasi
     ├── calib.c/.h               # simpan/baca flash sektor 7 + CRC
     ├── safety.c/.h              # failsafe 200 ms, E-STOP, IWDG
     └── debug.c/.h               # printf ke USART2 (VCP)
@@ -152,14 +149,17 @@ Kode aplikasi dipisah di `App/` supaya tidak tertimpa saat CubeMX regenerate kod
 | Tahap | Isi | Bisa diuji tanpa Pi? |
 |---|---|---|
 | 1 | Proyek CubeIDE, clock 180 MHz, debug VCP, protokol + CRC, heartbeat & failsafe, motor PWM, encoder, STATUS/ENCODER | Ya — `tools/stm32_cli.py` lewat USB-TTL ke PA9/PA10 |
-| 2 | HC-SR04 ×5, BNO055, servo pan-tilt | Ya |
+| 2 | HC-SR04 ×5, BNO055 | Ya |
 | 3 | Kalibrasi di flash, PID kecepatan roda (`CMD_WHEEL`), IWDG | Ya |
 
 ---
 
 ## 7. Sisi Raspberry Pi (dicatat untuk nanti, BUKAN sekarang)
-- Jika STM32 disambung ke GPIO14/15 Pi: perlu menonaktifkan serial console (`console=serial0,115200` di `cmdline.txt`) dan memastikan `enable_uart=1` → menyentuh file boot, wajib persetujuan terpisah (aturan 2).
-- Alternatif: STM32 USART1 → modul USB-TTL → USB Pi (tanpa mengubah file boot).
+Menurut PCB, STM32 tersambung ke **GPIO14/15** Pi (pin 8 & 10). Semua butir di bawah menyentuh file boot → wajib persetujuan terpisah (aturan 2):
+- UART: hapus `console=serial0,115200` dari `cmdline.txt` (kalau tidak, login console Linux akan berbicara ke STM32), pastikan `enable_uart=1` di `config.txt` (sudah ada di image Ubuntu), lalu cek nama device (`/dev/ttyAMA0` / `/dev/serial0`).
+- PCA9685 (servo): I2C1 GPIO2/3, `dtparam=i2c_arm=on` (sudah ada di `config.txt` Ubuntu).
+- PCM5102 (speaker): overlay I2S DAC di `config.txt` (mis. `dtoverlay=hifiberry-dac`); dicek di dokumentasi Pi 5 saat tugas audio.
+- Saat uji awal tanpa Pi: modul USB-TTL di laptop → PA9/PA10 (lepas kabel ke Pi dulu).
 
 ---
 
