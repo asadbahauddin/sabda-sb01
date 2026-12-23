@@ -153,6 +153,14 @@ void app_init(void)
     ultrasonic_init();
     printf("\r\nSABDA STM32 fw tahap 2 | clock %s %lu Hz\r\n",
            board_clock_hse ? "HSE" : "HSI (cadangan)", (unsigned long)HAL_RCC_GetSysClockFreq());
+    /* Diagnostik sekali saat boot (motor masih mati): siapa saja di I2C2? */
+    HAL_Delay(700);                                   /* tunggu BNO055 siap */
+    uint8_t found[16];
+    int n = bno055_bus_scan(found, 16);
+    printf("I2C2 scan: SCL=%d SDA=%d, %d perangkat:", HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_10),
+           HAL_GPIO_ReadPin(GPIOC, GPIO_PIN_12), n);
+    for (int i = 0; i < n; i++) printf(" 0x%02X", found[i]);
+    printf("\r\n");
 }
 
 void app_loop(void)

@@ -31,5 +31,7 @@ bool bno055_ok(void);
 const bno055_data_t *bno055_data(void);
 uint8_t bno055_addr(void);      /* 0x28/0x29 setelah terdeteksi, 0 jika belum */
 uint16_t bno055_errors(void);
+/* Diagnostik: scan alamat 0x08..0x77 di I2C2 (blocking ~0,3 s). Return jumlah ditemukan. */
+int bno055_bus_scan(uint8_t *found, int max);
 
 #endif

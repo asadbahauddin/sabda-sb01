@@ -164,6 +164,14 @@ bool bno055_update(uint32_t now)
     return false;
 }
 
+int bno055_bus_scan(uint8_t *found, int max)
+{
+    int n = 0;
+    for (uint8_t a = 0x08; a <= 0x77 && n < max; a++)
+        if (HAL_I2C_IsDeviceReady(&hi2c2, (uint16_t)(a << 1), 1, 2) == HAL_OK) found[n++] = a;
+    return n;
+}
+
 bool bno055_ok(void) { return state == ST_RUN; }
 const bno055_data_t *bno055_data(void) { return &data; }
 uint8_t bno055_addr(void) { return state == ST_RUN ? addr7 : 0; }
