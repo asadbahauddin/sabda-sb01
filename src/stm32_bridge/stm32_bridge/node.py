@@ -101,10 +101,10 @@ class Stm32Bridge(Node):
             for frame in parser.feed(data):
                 self.last_rx = time.monotonic()
                 self.stats['frames'] += 1
-                self.handle(sp.decode(frame))
+                self.on_frame(sp.decode(frame))
 
     # ------------------------------------------------------------- publishing
-    def handle(self, d: dict):
+    def on_frame(self, d: dict):
         t = d.get('type')
         now = self.get_clock().now().to_msg()
         if t == 'IMU':
