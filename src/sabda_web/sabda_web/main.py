@@ -14,6 +14,7 @@ from pathlib import Path
 
 import rclpy
 import uvicorn
+from rclpy.signals import SignalHandlerOptions
 from ament_index_python.packages import get_package_share_directory
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
@@ -107,7 +108,8 @@ def create_app(gw: RosGateway, password: str) -> FastAPI:
 
 def main():
     password = load_password()
-    rclpy.init()
+    # Sinyal SIGINT/SIGTERM ditangani uvicorn (bukan rclpy) agar proses bisa berhenti bersih
+    rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
     gw = RosGateway()
     host = gw.declare_parameter('host', '0.0.0.0').value
     port = gw.declare_parameter('port', 8080).value
