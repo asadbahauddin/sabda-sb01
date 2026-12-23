@@ -172,3 +172,13 @@ Catatan: Pi juga dipantau beberapa hari ke depan. Kalau masih mati sendiri tanpa
 - `tailscale up --hostname=sabda` → login oleh user sendiri lewat link → `Success.`
 - Hasil: IP Tailscale **100.65.43.47**, MagicDNS `sabda` (`sabda.<tailnet>.ts.net`). Key expiry 2027-06-21 (disarankan dinonaktifkan di admin console).
 - Akses: `ssh asad@sabda`, web nanti `http://sabda:8080`. Perangkat klien (HP/laptop) harus memasang Tailscale dengan akun yang sama.
+
+## 2026-12-24 — ROS_DOMAIN_ID & driver YDLIDAR
+- `~/.bashrc` (backup `~/.bashrc.bak-domain`): tambah `export ROS_DOMAIN_ID=17` di blok SABDA. Verifikasi shell baru: `ROS_DOMAIN_ID=17`, `ros2 doctor` 5/5.
+- YDLidar-SDK: tag v1.0.4 build OK tapi **tidak cocok** dengan driver PR #66 (tidak ada `setWorkMode`/`setEnableDebug`). Dipakai `master` @ `bb4296c` (SDK 1.2.22), `-DBUILD_TEST=OFF` (test C++11 bentrok gtest C++14), static + PIC, install `/usr/local`.
+- `ydlidar_ros2_driver`: clone di `~/sabda_ws/src` (di-.gitignore), branch lokal `sabda-jazzy` = PR #66 @ `b567ce4`. `colcon build` OK → executable `ydlidar_ros2_driver_node` (driver 1.0.2-jazzy).
+- udev `/etc/udev/rules.d/99-ydlidar.rules`: CP2102 10c4:ea60 → `/dev/ydlidar` (dialout 0660).
+- Paket baru `src/sabda_bringup`: `config/ydlidar_x2.yaml` (port /dev/ydlidar), `launch/lidar.launch.py` (+ TF sementara base_link→laser_frame z=0,20 m).
+- Uji tanpa LIDAR: node start, SDK init, error "cannot bind /dev/ydlidar" (wajar, LIDAR belum dicolok). Uji `/scan` menunggu LIDAR terpasang.
+- Detail cara pasang ulang: `src/THIRD_PARTY.md`.
+- Label LIDAR user: "YDS2MD-1" — tidak ditemukan di sumber publik; model dipastikan saat LIDAR dicolok (log SDK).
