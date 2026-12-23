@@ -200,3 +200,9 @@ Catatan: Pi juga dipantau beberapa hari ke depan. Kalau masih mati sendiri tanpa
 - Perbaikan: method `handle` di bridge bentrok dengan `rclpy.Node.handle` (crash) → `on_frame`; rclpy menelan SIGTERM sehingga web tidak bisa dihentikan → `rclpy.init(signal_handler_options=NO)`, uji SIGTERM OK.
 - **Masalah terbuka:** STM32 tetap FAILSAFE. Pi TX sudah mengirim 10.010 byte (`/proc/tty/driver/ttyAMA`), STM32 `rx_frames=0`, `crc_errors=0` → jalur **GPIO14 (TX Pi, pin 8) → PA10 (CN10-33)** tidak tersambung / putus. Arah STM32 → Pi normal.
 - BNO055: daya modul terputus (info user) → I2C2 scan 0 perangkat.
+
+## 2026-12-24 — Service systemd `sabda-web`
+- `/etc/systemd/system/sabda-web.service` (salinan: `pi/etc/systemd/system/sabda-web.service`): user `asad`, `ROS_DOMAIN_ID=17`, `ros2 launch sabda_web web.launch.py`, `KillSignal=SIGINT`, `Restart=on-failure`. `systemctl enable --now`.
+- Verifikasi: `is-active`=active, `is-enabled`=enabled, restart → tetap 1 proses bridge, HTTP 200. **Reboot** → service jalan otomatis (uptime 0 menit, UART terbuka, web di 8080), dari laptop `http://sabda:8080/login` → 200.
+- Perintah: `sudo systemctl status|restart|stop sabda-web`, log: `journalctl -u sabda-web -f`.
+- Catatan: selama service jalan, `/dev/ttyAMA0` dipakai bridge — hentikan service dulu sebelum menguji UART manual.

@@ -1,0 +1,21 @@
+[Unit]
+Description=SABDA: stm32_bridge + web uji & kalibrasi (port 8080)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=asad
+Group=asad
+SupplementaryGroups=dialout video
+WorkingDirectory=/home/asad/sabda_ws
+Environment=ROS_DOMAIN_ID=17
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/bin/bash -c 'source /opt/ros/jazzy/setup.bash && source /home/asad/sabda_ws/install/setup.bash && exec ros2 launch sabda_web web.launch.py'
+KillSignal=SIGINT
+TimeoutStopSec=15
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
