@@ -18,7 +18,7 @@ Keterangan: ✅ selesai & terverifikasi · 🟡 sebagian / perlu dicek · ❌ be
 | Tailscale (alamat tetap `sabda`) | ✅ | Laptop & HP satu tailnet: `http://sabda:8080` |
 | ROS2 Jazzy + Nav2, slam_toolbox, robot_localization, foxglove-bridge | ✅ | `ROS_DOMAIN_ID=17` |
 | zram, tmux, workspace `~/sabda_ws` | ✅ | |
-| Daya Pi | 🔧 | Pernah *under-voltage* (`throttled=0x50000`). Pakai adaptor 5 V 5 A dan kabel USB-C yang baik |
+| Daya Pi | 🟡 | Pi sempat mati karena under-voltage (72 kali) saat uji LLM. Sesi terakhir normal (≥5,10 V). Dipantau di Dashboard |
 
 ## 2. Firmware STM32 (Nucleo F446RE)
 
@@ -63,7 +63,8 @@ Keterangan: ✅ selesai & terverifikasi · 🟡 sebagian / perlu dicek · ❌ be
 
 | Item | Status | Catatan |
 |---|---|---|
-| Ollama + Qwen2.5 1.5B (Q4_K_M) | 🟡 | Terpasang & model terunduh. Pi mati saat uji pertama (dugaan daya kurang) — uji ulang setelah daya beres |
+| Ollama + Qwen2.5 1.5B (Q4_K_M) | ✅ | Jalan di Pi: ~3–4 s per perintah, ~7 token/s. Uji awal 5/7 benar (`tools/uji_nlu_llm.py`) |
+| Prompt NLU diperbaiki (contoh few-shot, validasi JSON) | ❌ | Target akurasi tinggi untuk 4 ruangan |
 | Silero VAD + faster-whisper base | ❌ | |
 | Prompt NLU → JSON intent (4 ruangan: asisten lab, Pak Kuasairi, Pak Umam, Pak Fuad) | ❌ | |
 | Mapping slam_toolbox | ❌ | Butuh LIDAR + odometri |

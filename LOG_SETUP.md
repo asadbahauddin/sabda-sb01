@@ -261,3 +261,15 @@ Catatan: Pi juga dipantau beberapa hari ke depan. Kalau masih mati sendiri tanpa
   under-voltage `0x50000`). Belum terverifikasi; cek `vcgencmd get_throttled` dan `journalctl -b -1` setelah Pi hidup.
 - Rollback bila perlu: `sudo systemctl disable --now ollama; sudo rm /usr/local/bin/ollama /etc/systemd/system/ollama.service;
   sudo rm -r /usr/local/lib/ollama /usr/share/ollama; sudo userdel ollama`.
+
+## 2026-12-25 — Penyebab Pi mati saat uji LLM + monitor daya + uji NLU ulang
+- Penyebab dipastikan dari journal boot `fa535b92…` (03:49–04:24): kernel `rpi_volt` mencatat
+  **"Undervoltage detected!" 72 kali**, mulai 3 s setelah boot; log berhenti mendadak 04:24:35 saat model mulai
+  dimuat (tanpa shutdown, tanpa peringatan suhu). Kesimpulan: **under-voltage**, bukan panas.
+  File `~/dl/uji_llm.py` ikut terpotong (0 byte) karena mati mendadak.
+- Boot berikutnya: 0 under-voltage, EXT5V 5,14 V saat diam.
+- Web: Dashboard menampilkan tegangan 5 V masuk (PMIC `EXT5V_V`), tegangan terendah 10 menit, perkiraan daya
+  jalur internal (jumlah V×I PMIC, tanpa perangkat USB), dan tanda UNDER-VOLTAGE dari hwmon `rpi_volt`.
+- Uji NLU ulang (`tools/uji_nlu_llm.py`, dijaga skrip yang menghentikan model bila tegangan < 4,75 V / alarm):
+  muat model 10,6 s; tiap perintah 2,9–4,2 s, ~7 token/s; **benar 5/7** (salah: "kirim map ini ke pak fuad" ->
+  berhenti; "cuacanya cerah" -> antar_dokumen). Tegangan terendah 5,10 V, throttled 0x0, suhu 36,7 °C.
