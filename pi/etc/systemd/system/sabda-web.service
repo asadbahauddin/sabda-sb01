@@ -7,7 +7,7 @@ Wants=network-online.target
 Type=simple
 User=asad
 Group=asad
-SupplementaryGroups=dialout video
+SupplementaryGroups=dialout video i2c
 WorkingDirectory=/home/asad/sabda_ws
 Environment=ROS_DOMAIN_ID=17
 Environment=PYTHONUNBUFFERED=1

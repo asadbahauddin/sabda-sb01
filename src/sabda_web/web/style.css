@@ -73,3 +73,17 @@ button.link { border: 0; background: none; color: var(--accent); cursor: pointer
              max-width: 380px; width: 100%; }
 .modal-box h2 { margin-top: 0; }
 .modal-box .power { justify-content: flex-end; }
+.banner { padding: 10px 14px; border-radius: 10px; margin-bottom: 16px; font-size: 14px; }
+.banner.warn { background: color-mix(in srgb, var(--warn) 15%, transparent); color: var(--ink);
+               border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); }
+.slider { display: block; margin: 10px 0 14px; }
+.slider input { display: block; width: 100%; margin-top: 6px; accent-color: var(--accent); }
+.dpad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 300px; margin: 8px auto; }
+.dpad button.hold { font: inherit; font-size: 22px; padding: 14px 0; border-radius: 12px; cursor: pointer;
+                    border: 1px solid var(--line); background: var(--bg); color: var(--ink);
+                    touch-action: none; user-select: none; -webkit-user-select: none; }
+.dpad button.hold small { display: block; font-size: 12px; color: var(--muted); }
+.hold.pressed { background: var(--accent) !important; color: #fff !important; border-color: var(--accent) !important; }
+.hold.pressed small { color: #fff !important; }
+.btn.hold { touch-action: none; user-select: none; -webkit-user-select: none; }
+.btn.stop { background: var(--bad); border-color: var(--bad); color: #fff; font-size: 16px; }

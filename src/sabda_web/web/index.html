@@ -88,10 +88,84 @@
   </div>
 </section>
 
-<section id="tab-motor" class="tab"><div class="card"><h2>Uji Motor</h2>
-  <p class="muted">Menyusul: uji PWM per roda (roda diangkat), cek encoder, penyamaan kiri–kanan.</p></div></section>
-<section id="tab-servo" class="tab"><div class="card"><h2>Servo Pan-Tilt</h2>
-  <p class="muted">Menyusul: kalibrasi MG996R lewat PCA9685 (menunggu masalah 3,3 V PCA9685 beres).</p></div></section>
+<!-- ============================ UJI MOTOR ============================ -->
+<section id="tab-motor" class="tab">
+  <div class="banner warn">Angkat roda dari lantai dulu. Motor hanya jalan selama tombol ditahan;
+    dilepas atau koneksi putus &gt; 0,5 s → berhenti. Duty dibatasi ±<b class="m-max">–</b>%.</div>
+  <div class="grid">
+    <div class="card">
+      <h2>Gerak arah</h2>
+      <label class="slider">Kecepatan <b id="spd-val">15</b>%
+        <input type="range" id="spd" min="0" max="30" step="1" value="15"></label>
+      <div class="dpad">
+        <span></span><button class="hold" data-dir="fwd">▲<small>Maju</small></button><span></span>
+        <button class="hold" data-dir="left">◀<small>Kiri</small></button>
+        <button class="btn stop" id="m-stop">STOP</button>
+        <button class="hold" data-dir="right">▶<small>Kanan</small></button>
+        <span></span><button class="hold" data-dir="back">▼<small>Mundur</small></button><span></span>
+      </div>
+      <p class="muted small">Keyboard (laptop): tahan W/A/S/D atau panah. Kiri/kanan = berputar di tempat.</p>
+    </div>
+    <div class="card">
+      <h2>PWM per roda</h2>
+      <label class="slider">Kiri <b id="pl-val">0</b>%
+        <input type="range" id="pl" min="-30" max="30" step="1" value="0"></label>
+      <label class="slider">Kanan <b id="pr-val">0</b>%
+        <input type="range" id="pr" min="-30" max="30" step="1" value="0"></label>
+      <div class="power">
+        <button class="hold btn" id="pwm-run">Tahan untuk jalan</button>
+        <button class="btn" id="pwm-zero">Nolkan slider</button>
+      </div>
+      <p class="muted small">Tahap 1: cek tiap roda bergerak & arahnya. Nilai negatif = mundur.</p>
+    </div>
+    <div class="card">
+      <h2>Encoder <span id="m-state" class="pill">–</span></h2>
+      <div class="euler">
+        <div><small>Kiri (tick)</small><b id="enc-l">–</b></div>
+        <div><small>Kanan (tick)</small><b id="enc-r">–</b></div>
+        <div><small>Selisih</small><b id="enc-d">–</b></div>
+      </div>
+      <div class="power">
+        <button class="btn" id="enc-reset">Nolkan encoder</button>
+        <button class="btn danger" id="estop-on">E-STOP</button>
+        <button class="btn" id="estop-off">Reset E-STOP</button>
+      </div>
+      <p class="muted small">Tahap 2: putar roda, kedua angka harus naik/turun mulus.
+        Tahap 3: PWM sama di kedua roda selama beberapa detik → bandingkan selisih tick.</p>
+      <p id="m-msg" class="small t-bad"></p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== SERVO ============================== -->
+<section id="tab-servo" class="tab">
+  <div class="grid">
+    <div class="card">
+      <h2>Servo Pan-Tilt <span id="sv-state" class="pill">–</span></h2>
+      <label class="slider">Pan (CH0) <b id="pan-val">90</b>° <small class="muted" id="pan-us"></small>
+        <input type="range" id="pan" min="0" max="180" step="1" value="90"></label>
+      <label class="slider">Tilt (CH1) <b id="tilt-val">90</b>° <small class="muted" id="tilt-us"></small>
+        <input type="range" id="tilt" min="0" max="180" step="1" value="90"></label>
+      <div class="power">
+        <button class="btn" id="sv-center">Tengah (90°)</button>
+        <button class="btn" id="sv-release">Lepas (servo lemas)</button>
+      </div>
+      <p class="muted small">Servo bergerak saat slider digeser. "Lepas" mematikan pulsa supaya servo tidak panas.</p>
+      <p id="sv-msg" class="small t-bad"></p>
+    </div>
+    <div class="card">
+      <h2>Kalibrasi pulsa</h2>
+      <p class="muted small">0° = pulsa min, 180° = pulsa maks. Kalau servo berdengung/mentok di ujung,
+        sempitkan rentangnya.</p>
+      <label class="slider">Pulsa min <b id="pmin-val">500</b> µs
+        <input type="range" id="pmin" min="400" max="1500" step="10" value="500"></label>
+      <label class="slider">Pulsa maks <b id="pmax-val">2500</b> µs
+        <input type="range" id="pmax" min="1500" max="2600" step="10" value="2500"></label>
+      <p class="muted small">Belum disimpan permanen: kembali ke 500–2500 µs saat web di-restart.</p>
+    </div>
+  </div>
+</section>
+
 <section id="tab-speaker" class="tab"><div class="card"><h2>Speaker</h2>
   <p class="muted">Menyusul: nada uji &amp; file WAV lewat PCM5102.</p></div></section>
 <section id="tab-nav" class="tab"><div class="card"><h2>Navigasi &amp; Log</h2>

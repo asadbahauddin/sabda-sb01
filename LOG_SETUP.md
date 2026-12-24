@@ -218,3 +218,22 @@ Catatan: Pi juga dipantau beberapa hari ke depan. Kalau masih mati sendiri tanpa
 - Verifikasi: polkitd memuat 7 rule; CanReboot/CanPowerOff = "yes"; tanpa login -> 401;
   restart lewat API -> HTTP 200, web kembali dalam 43 s, `sabda-web` active.
   Shutdown lewat web dan jalur `/estop` -> ESTOP belum diuji sungguhan.
+
+## 2026-12-25 — Perbaikan berhenti-bersih service, tab Uji Motor & Servo
+- Masalah: setelah restart service, web tidak menerima /stm32/status selama ~5 menit walau UART normal.
+  Dugaan kuat: proses abort saat berhenti ("terminate called", exit -6/-2) meninggalkan shared memory
+  Fast DDS yang basi. Perbaikan:
+  - sabda_web: rclpy.shutdown() -> join thread spin -> destroy_node (sebelumnya terbalik).
+  - stm32_bridge: thread pembaca dihentikan sebelum destroy_node; error per frame tidak mematikan thread.
+  - sabda-web.service: `KillMode=mixed` (SIGINT hanya ke ros2 launch, node tidak kena SIGINT dobel),
+    `FASTDDS_BUILTIN_TRANSPORTS=UDPv4`, `SupplementaryGroups=... i2c` (untuk PCA9685).
+  - Verifikasi: dua kali restart -> kedua node "process has finished cleanly"; data /stm32/status mengalir.
+- STM32 sempat reset sendiri (uptime turun ke 240 s), penyebab belum diketahui (dugaan: drop tegangan 5 V
+  saat PCA9685/servo disambung).
+- Shutdown lewat web diuji: HTTP 200, Pi tidak menjawab ping setelah 25 s.
+- Tab Uji Motor: tombol tahan Maju/Mundur/Kiri/Kanan + W/A/S/D, slider PWM per roda, STOP, E-STOP/Reset,
+  nolkan encoder. Rantai keamanan: browser kirim tiap 100 ms selama ditahan -> server deadman 0,5 s +
+  pengendali tunggal -> stm32_bridge MOTOR_PWM durasi 300 ms, duty maks 30 % (param) -> failsafe 200 ms.
+  Topic baru: /motor/pwm (Int32MultiArray [kiri,kanan] per mil), /encoder/reset (Empty), /estop False = reset.
+- Tab Servo: PCA9685 0x40 di /dev/i2c-1, CH0 pan, CH1 tilt, 0..180 deg -> 500..2500 us (bisa diatur), tombol
+  Tengah & Lepas. Servo dikendalikan langsung oleh sabda_web (belum lewat topic ROS).

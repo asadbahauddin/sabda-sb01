@@ -10,10 +10,13 @@ Publish:
   /stm32/status        diagnostic_msgs/DiagnosticStatus (flag, CRC error, kalibrasi BNO055, umur data)
 
 Subscribe:
-  /estop               std_msgs/Bool (transient local)  True -> kirim ESTOP ke STM32
+  /estop               std_msgs/Bool (transient local)  True -> ESTOP, False -> ESTOP_RESET
+  /motor/pwm           std_msgs/Int32MultiArray   [kiri, kanan] per mil (-1000..1000), uji motor
+  /encoder/reset       std_msgs/Empty             nolkan hitungan encoder di STM32
 
-Kirim HEARTBEAT ke STM32 tiap 50 ms. Node ini belum mengirim perintah gerak:
-motor tetap mati (firmware hanya menyalakan motor lewat MOTOR_PWM).
+Kirim HEARTBEAT ke STM32 tiap 50 ms. Tiap /motor/pwm diteruskan sebagai MOTOR_PWM dengan
+durasi motor_cmd_ms (default 300 ms): kalau perintah berhenti datang, STM32 menghentikan motor
+sendiri (deadman). Duty dibatasi parameter max_duty_pm.
 """
 import math
 import threading
@@ -27,7 +30,7 @@ from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import Imu, MagneticField, Range, Temperature
 from rclpy.qos import DurabilityPolicy, QoSProfile
-from std_msgs.msg import Bool, Int32MultiArray
+from std_msgs.msg import Bool, Empty, Int32MultiArray
 
 from stm32_bridge import sabda_proto as sp
 
@@ -43,6 +46,8 @@ class Stm32Bridge(Node):
             'ultrasonic_names',
             ['front', 'front_right', 'front_left', 'right', 'left']).value)
         self.imu_frame = self.declare_parameter('imu_frame', 'imu_link').value
+        self.max_duty = int(self.declare_parameter('max_duty_pm', 300).value)
+        self.cmd_ms = int(self.declare_parameter('motor_cmd_ms', 300).value)
 
         q = qos_profile_sensor_data
         self.pub_imu = self.create_publisher(Imu, 'imu/data', q)
@@ -63,6 +68,8 @@ class Stm32Bridge(Node):
 
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.create_subscription(Bool, 'estop', self.on_estop, latched)
+        self.create_subscription(Int32MultiArray, 'motor/pwm', self.on_motor_pwm, 10)
+        self.create_subscription(Empty, 'encoder/reset', self.on_enc_reset, 10)
 
         self.create_timer(0.05, self.send_heartbeat)
         self.create_timer(1.0, self.watchdog)
@@ -89,17 +96,30 @@ class Stm32Bridge(Node):
                 self.ser = None
 
     def send_heartbeat(self):
+        self.send(sp.HEARTBEAT)
+
+    def send(self, msg_id: int, payload: bytes = b''):
         self.seq = (self.seq + 1) & 0xFF
-        self.write(sp.encode(sp.HEARTBEAT, self.seq))
+        self.write(sp.encode(msg_id, self.seq, payload))
 
     def on_estop(self, msg: Bool):
-        if not msg.data:
-            return
-        # Dikirim 3x: satu frame bisa rusak di jalan (CRC), ESTOP di firmware idempoten
+        # Dikirim 3x: satu frame bisa rusak di jalan (CRC); keduanya idempoten di firmware
+        msg_id = sp.ESTOP if msg.data else sp.ESTOP_RESET
         for _ in range(3):
-            self.seq = (self.seq + 1) & 0xFF
-            self.write(sp.encode(sp.ESTOP, self.seq))
-        self.get_logger().warn('E-STOP dikirim ke STM32')
+            self.send(msg_id)
+        self.get_logger().warn('E-STOP dikirim ke STM32' if msg.data else 'E-STOP di-reset')
+
+    def on_motor_pwm(self, msg: Int32MultiArray):
+        if len(msg.data) != 2:
+            self.get_logger().warn('motor/pwm harus [kiri, kanan]', throttle_duration_sec=5.0)
+            return
+        lim = max(0, min(1000, self.max_duty))
+        l, r = (max(-lim, min(lim, int(v))) for v in msg.data)
+        self.seq = (self.seq + 1) & 0xFF
+        self.write(sp.motor_pwm(self.seq, l, r, self.cmd_ms))
+
+    def on_enc_reset(self, _msg: Empty):
+        self.send(sp.ENC_RESET)
 
     def read_loop(self):
         parser = sp.Parser()
@@ -147,7 +167,7 @@ class Stm32Bridge(Node):
             self.publish_status(d)
         elif t == 'ACK':
             if d['result'] != 'OK':
-                self.get_logger().warn(f"STM32 ACK 0x{d['for']:02X}: {d['result']}")
+                self.get_logger().warn(f"STM32 ACK 0x{d['for']:02X}: {d['result']}", throttle_duration_sec=2.0)
         else:
             self.stats['unknown'] += 1
 

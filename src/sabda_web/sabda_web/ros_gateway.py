@@ -9,7 +9,7 @@ from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import Imu, MagneticField, Range, Temperature
 from rclpy.qos import DurabilityPolicy, QoSProfile
-from std_msgs.msg import Bool, Int32MultiArray
+from std_msgs.msg import Bool, Empty, Int32MultiArray
 
 LEVELS = {0: 'OK', 1: 'WARN', 2: 'ERROR', 3: 'STALE'}
 
@@ -38,10 +38,19 @@ class RosGateway(Node):
         self.create_subscription(DiagnosticStatus, 'stm32/status', self._status, 10)
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self._pub_estop = self.create_publisher(Bool, 'estop', latched)
+        self._pub_pwm = self.create_publisher(Int32MultiArray, 'motor/pwm', 10)
+        self._pub_enc_reset = self.create_publisher(Empty, 'encoder/reset', 10)
 
-    def estop(self):
-        """Minta stm32_bridge mengirim ESTOP ke STM32 (motor dikunci sampai ESTOP_RESET)."""
-        self._pub_estop.publish(Bool(data=True))
+    def estop(self, on: bool = True):
+        """True: STM32 kunci motor (ESTOP). False: lepas kunci (ESTOP_RESET)."""
+        self._pub_estop.publish(Bool(data=bool(on)))
+
+    def motor_pwm(self, left_pm: int, right_pm: int):
+        """Duty per mil; stm32_bridge meneruskan dengan durasi pendek (deadman)."""
+        self._pub_pwm.publish(Int32MultiArray(data=[int(left_pm), int(right_pm)]))
+
+    def encoder_reset(self):
+        self._pub_enc_reset.publish(Empty())
 
     def _put(self, key, value):
         with self._lock:

@@ -122,15 +122,29 @@ function render(s) {
   $('r-quat').textContent = im.online ? vec(im.quat_wxyz, 3) : '–';
   $('r-temp').textContent = im.online && im.temp_c !== null ? im.temp_c + ' °C' : '–';
   $('r-age').textContent = im.age_s === null ? '–' : fmt(im.age_s, 2) + ' s';
+
+  renderMotor(s, v);
+  renderServo(s.servo);
 }
 
 // ----------------------------------------------------------- websocket
 let retry = 0;
+let sock = null;
+function sendCmd(obj) {
+  if (sock && sock.readyState === WebSocket.OPEN) { sock.send(JSON.stringify(obj)); return true; }
+  return false;
+}
 function connect() {
   const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+  sock = ws;
   ws.onopen = () => { retry = 0; pill($('conn'), 'terhubung', 'ok'); };
-  ws.onmessage = (ev) => render(JSON.parse(ev.data));
+  ws.onmessage = (ev) => {
+    const d = JSON.parse(ev.data);
+    if (d.notice) { showNotice(d.notice); return; }
+    render(d);
+  };
   ws.onclose = (ev) => {
+    stopHold();
     pill($('conn'), 'terputus', 'bad');
     if (ev.code === 4401) { location.href = '/login'; return; }
     setTimeout(connect, Math.min(5000, 500 * 2 ** retry++));
@@ -179,3 +193,113 @@ $('confirm-yes').addEventListener('click', async () => {
     msg.textContent = 'Gagal: ' + err.message;
   }
 });
+
+// ------------------------------------------------------------ uji motor
+const HOLD_MS = 100;                  // kirim ulang perintah selama tombol ditahan (server deadman 0,5 s)
+let maxPct = 30, holdTimer = null, holdFn = null, noticeTimer = null;
+function showNotice(text) {
+  const el = document.querySelector('#tab-servo.active') ? $('sv-msg') : $('m-msg');
+  el.textContent = text;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => { $('m-msg').textContent = ''; $('sv-msg').textContent = ''; }, 4000);
+}
+const pm = (pct) => Math.round(pct * 10);           // persen -> per mil
+function dirCmd(dir) {
+  const v = Number($('spd').value);
+  return { fwd: [v, v], back: [-v, -v], left: [-v, v], right: [v, -v] }[dir];
+}
+function startHold(fn, btn) {
+  stopHold();
+  holdFn = fn;
+  btn.classList.add('pressed');
+  const tick = () => { const [l, r] = holdFn(); sendCmd({ cmd: 'motor', l: pm(l), r: pm(r) }); };
+  tick();
+  holdTimer = setInterval(tick, HOLD_MS);
+}
+function stopHold() {
+  if (holdTimer === null) return;
+  clearInterval(holdTimer);
+  holdTimer = null; holdFn = null;
+  document.querySelectorAll('.hold.pressed').forEach((b) => b.classList.remove('pressed'));
+  sendCmd({ cmd: 'stop' });
+}
+function bindHold(btn, fn) {
+  btn.addEventListener('pointerdown', (e) => { e.preventDefault(); btn.setPointerCapture(e.pointerId); startHold(fn, btn); });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) => btn.addEventListener(ev, stopHold));
+  btn.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+document.querySelectorAll('[data-dir]').forEach((b) => bindHold(b, () => dirCmd(b.dataset.dir)));
+bindHold($('pwm-run'), () => [Number($('pl').value), Number($('pr').value)]);
+window.addEventListener('blur', stopHold);
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopHold(); });
+
+const KEYS = { w: 'fwd', arrowup: 'fwd', s: 'back', arrowdown: 'back', a: 'left', arrowleft: 'left',
+               d: 'right', arrowright: 'right' };
+let keyDir = null;
+document.addEventListener('keydown', (e) => {
+  if (!document.querySelector('#tab-motor.active') || e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
+  const dir = KEYS[e.key.toLowerCase()];
+  if (e.key === ' ') { e.preventDefault(); stopHold(); return; }
+  if (!dir || e.repeat) return;
+  e.preventDefault();
+  keyDir = dir;
+  startHold(() => dirCmd(dir), document.querySelector(`[data-dir="${dir}"]`));
+});
+document.addEventListener('keyup', (e) => { if (KEYS[e.key.toLowerCase()] === keyDir) { keyDir = null; stopHold(); } });
+
+const bindVal = (id, out) => { const f = () => { $(out).textContent = $(id).value; }; $(id).addEventListener('input', f); f(); };
+bindVal('spd', 'spd-val'); bindVal('pl', 'pl-val'); bindVal('pr', 'pr-val');
+$('pwm-zero').addEventListener('click', () => { $('pl').value = 0; $('pr').value = 0; bindVal('pl', 'pl-val'); bindVal('pr', 'pr-val'); });
+$('m-stop').addEventListener('click', () => { stopHold(); sendCmd({ cmd: 'stop' }); });
+$('enc-reset').addEventListener('click', () => sendCmd({ cmd: 'enc_reset' }));
+$('estop-on').addEventListener('click', () => { stopHold(); sendCmd({ cmd: 'estop', on: true }); });
+$('estop-off').addEventListener('click', () => sendCmd({ cmd: 'estop', on: false }));
+
+function renderMotor(s, v) {
+  const mp = s.motor ? Math.round(s.motor.max_pm / 10) : 30;
+  if (mp !== maxPct) {
+    maxPct = mp;
+    document.querySelectorAll('.m-max').forEach((el) => { el.textContent = mp; });
+    $('spd').max = mp;
+    ['pl', 'pr'].forEach((id) => { $(id).min = -mp; $(id).max = mp; });
+  }
+  const flags = v.flags || '';
+  if (!s.stm32.online) pill($('m-state'), 'STM32 offline', 'bad');
+  else if (flags.includes('ESTOP')) pill($('m-state'), 'E-STOP', 'bad');
+  else if (flags.includes('MOTOR_EN')) pill($('m-state'), 'motor jalan', 'warn');
+  else if (flags.includes('FAILSAFE')) pill($('m-state'), 'failsafe', 'warn');
+  else pill($('m-state'), 'siap', 'ok');
+  const en = s.encoder;
+  $('enc-l').textContent = en ? en.left : '–';
+  $('enc-r').textContent = en ? en.right : '–';
+  $('enc-d').textContent = en ? en.left - en.right : '–';
+}
+
+// ---------------------------------------------------------------- servo
+let svTimer = {};
+function sendServo(name) {                         // batasi ~20 perintah/detik per servo
+  if (svTimer[name]) return;
+  svTimer[name] = setTimeout(() => { svTimer[name] = null; sendCmd({ cmd: 'servo', name, deg: Number($(name).value) }); }, 50);
+}
+['pan', 'tilt'].forEach((n) => $(n).addEventListener('input', () => { $(n + '-val').textContent = $(n).value; sendServo(n); }));
+$('sv-center').addEventListener('click', () => ['pan', 'tilt'].forEach((n) => {
+  $(n).value = 90; $(n + '-val').textContent = 90; sendCmd({ cmd: 'servo', name: n, deg: 90 });
+}));
+$('sv-release').addEventListener('click', () => sendCmd({ cmd: 'servo_release' }));
+let pulseTimer = null;
+['pmin', 'pmax'].forEach((id) => $(id).addEventListener('input', () => {
+  $(id + '-val').textContent = $(id).value;
+  clearTimeout(pulseTimer);
+  pulseTimer = setTimeout(() => sendCmd({ cmd: 'servo_pulse', min: Number($('pmin').value), max: Number($('pmax').value) }), 200);
+}));
+
+function renderServo(sv) {
+  if (!sv) return;
+  if (sv.error) pill($('sv-state'), 'PCA9685 tidak menjawab', 'bad');
+  else if (sv.channels.pan.us === null && sv.channels.tilt.us === null) pill($('sv-state'), 'lepas', '');
+  else pill($('sv-state'), 'aktif', 'ok');
+  ['pan', 'tilt'].forEach((n) => {
+    const c = sv.channels[n];
+    $(n + '-us').textContent = c.us === null ? '' : `(${c.us} µs)`;
+  });
+}
