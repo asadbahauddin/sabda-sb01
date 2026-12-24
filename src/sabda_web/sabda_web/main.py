@@ -26,6 +26,7 @@ from sabda_web.sysmon import SysMon
 SESSION_COOKIE = 'sabda_session'
 SESSION_TTL_S = 12 * 3600
 PUSH_HZ = 5.0
+NO_CACHE = {'Cache-Control': 'no-cache'}   # browser selalu cek versi baru (web sering diperbarui)
 WEB_DIR = Path(get_package_share_directory('sabda_web')) / 'web'
 # Izin reboot/poweroff untuk user asad diberikan lewat polkit:
 # /etc/polkit-1/rules.d/50-sabda-power.rules (salinan di repo: pi/etc/polkit-1/rules.d/)
@@ -68,18 +69,18 @@ def create_app(gw: RosGateway, password: str) -> FastAPI:
     async def index(request: Request):
         if not valid(request.cookies.get(SESSION_COOKIE)):
             return RedirectResponse('/login')
-        return FileResponse(WEB_DIR / 'index.html')
+        return FileResponse(WEB_DIR / 'index.html', headers=NO_CACHE)
 
     @app.get('/login')
     async def login_page():
-        return FileResponse(WEB_DIR / 'login.html')
+        return FileResponse(WEB_DIR / 'login.html', headers=NO_CACHE)
 
     @app.get('/static/{name}')
     async def static(name: str):
         f = (WEB_DIR / name).resolve()
         if f.parent != WEB_DIR.resolve() or not f.is_file():
             return JSONResponse({'error': 'tidak ada'}, status_code=404)
-        return FileResponse(f)
+        return FileResponse(f, headers=NO_CACHE)
 
     @app.post('/api/login')
     async def login(request: Request):
@@ -105,11 +106,14 @@ def create_app(gw: RosGateway, password: str) -> FastAPI:
 
     @app.post('/api/system/{action}')
     async def system_power(action: str, request: Request):
+        log = gw.get_logger()
         if not valid(request.cookies.get(SESSION_COOKIE)):
+            log.warn(f'Permintaan {action} ditolak: belum login ({request.client.host})')
             return JSONResponse({'ok': False, 'error': 'Belum login'}, status_code=401)
         if action not in POWER_CMD:
             return JSONResponse({'ok': False, 'error': 'Aksi tidak dikenal'}, status_code=404)
         if not await asyncio.to_thread(power_allowed, action):
+            log.error(f'Permintaan {action} ditolak: izin polkit tidak ada')
             return JSONResponse({'ok': False, 'error': 'Izin polkit belum ada di Pi'}, status_code=403)
         if action == 'shutdown':
             gw.estop()       # STM32 ikut di-reset saat robot dinyalakan ulang
