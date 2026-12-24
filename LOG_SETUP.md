@@ -250,3 +250,14 @@ Catatan: Pi juga dipantau beberapa hari ke depan. Kalau masih mati sendiri tanpa
   Uji UART lewat CH340 (/dev/ttyUSB0, loopback TX-RX lulus): perintah baca CHIP_ID `AA 01 00 01` di 115200
   -> tidak ada jawaban `BB 01 A0` (hanya 1 byte acak sesekali, diduga crosstalk); 57600/38400/9600 kosong.
   Kesimpulan: BNO055 rusak, perlu diganti.
+
+## 2026-12-25 — Ollama + Qwen2.5 1.5B (Q4_K_M)
+- Installer resmi `https://ollama.com/install.sh` (461 baris, sha256 17659c24…28a8) dibaca dulu, lalu dijalankan
+  sebagai root. Hasil: `ollama` 0.40.25 di /usr/local, user `ollama`, service `ollama.service` (enabled, active),
+  API hanya di 127.0.0.1:11434. CPU-only (tanpa GPU), sesuai harapan.
+- Model: `ollama pull qwen2.5:1.5b` -> 986 MB, arsitektur qwen2, 1.5B, kuantisasi **Q4_K_M**, konteks 32768.
+- Uji NLU (prompt JSON intent + 4 ruangan, `~/dl/uji_llm.py`): **Pi hilang dari jaringan saat uji berjalan**
+  dan tidak kembali dalam 4 menit. Dugaan kuat: drop tegangan saat 4 core penuh (sebelumnya sudah tercatat
+  under-voltage `0x50000`). Belum terverifikasi; cek `vcgencmd get_throttled` dan `journalctl -b -1` setelah Pi hidup.
+- Rollback bila perlu: `sudo systemctl disable --now ollama; sudo rm /usr/local/bin/ollama /etc/systemd/system/ollama.service;
+  sudo rm -r /usr/local/lib/ollama /usr/share/ollama; sudo userdel ollama`.

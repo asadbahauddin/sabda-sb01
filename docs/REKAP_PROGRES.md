@@ -63,7 +63,7 @@ Keterangan: ✅ selesai & terverifikasi · 🟡 sebagian / perlu dicek · ❌ be
 
 | Item | Status | Catatan |
 |---|---|---|
-| Ollama + Qwen2.5 1.5B (Q4_K_M) | 🟡 | Sedang dipasang (lihat LOG_SETUP.md) |
+| Ollama + Qwen2.5 1.5B (Q4_K_M) | 🟡 | Terpasang & model terunduh. Pi mati saat uji pertama (dugaan daya kurang) — uji ulang setelah daya beres |
 | Silero VAD + faster-whisper base | ❌ | |
 | Prompt NLU → JSON intent (4 ruangan: asisten lab, Pak Kuasairi, Pak Umam, Pak Fuad) | ❌ | |
 | Mapping slam_toolbox | ❌ | Butuh LIDAR + odometri |
