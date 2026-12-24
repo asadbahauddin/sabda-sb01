@@ -237,3 +237,12 @@ Catatan: Pi juga dipantau beberapa hari ke depan. Kalau masih mati sendiri tanpa
   Topic baru: /motor/pwm (Int32MultiArray [kiri,kanan] per mil), /encoder/reset (Empty), /estop False = reset.
 - Tab Servo: PCA9685 0x40 di /dev/i2c-1, CH0 pan, CH1 tilt, 0..180 deg -> 500..2500 us (bisa diatur), tombol
   Tengah & Lepas. Servo dikendalikan langsung oleh sabda_web (belum lewat topic ROS).
+
+## 2026-12-25 — Diagnosis PCA9685 & BNO055 (keduanya tidak terdeteksi)
+- PCA9685 di I2C1 Pi: osiloskop menunjukkan SDA/SCL 3,3 V dan ada aktivitas di pin modul (jalur tersambung),
+  tetapi tidak ada ACK di semua 128 alamat (termasuk 0x00 general call) -> modul dianggap rusak.
+- BNO055: tidak terdeteksi di I2C2 STM32 (SDA/SCL ditukar, pin I2C/PS1 ke GND, power-cycle) dan tidak terdeteksi
+  saat dipasang langsung ke I2C1 Pi (kedua orientasi ATX/LRX). Jalur I2C Pi terbukti sehat -> BNO055 kemungkinan rusak.
+- Dugaan penyebab bersama: rail 3V3 Nucleo sempat ~4,6–5 V saat V+ PCA9685 bocor ke VCC (lihat entri sebelumnya).
+  Penyebab kebocoran belum ditemukan: wajib dicari sebelum memasang modul pengganti.
+- Pi sempat melaporkan under-voltage (`throttled=0x50000`).
