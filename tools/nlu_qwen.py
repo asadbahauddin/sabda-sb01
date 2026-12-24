@@ -48,6 +48,7 @@ FEW_SHOT = [
     ("bawa map ini ke ruangan pak puad", "antar_dokumen", "pak_fuad"),
     ("antar ke pak kuasari ya", "antar_dokumen", "pak_kuasairi"),
     ("antarkan dokumen ini", "antar_dokumen", None),
+    ("bawa surat ke pak budi", "antar_dokumen", None),
     ("stop dulu", "berhenti", None),
     ("pulang ke tempat semula", "kembali", None),
     ("selamat pagi robot", "tidak_dikenal", None),
