@@ -284,3 +284,18 @@ Catatan: Pi juga dipantau beberapa hari ke depan. Kalau masih mati sendiri tanpa
   Tegangan terendah 5,07 V, throttled 0x0. CSV per kalimat: `tools/data/hasil/`.
 - Catatan: set uji dibuat bersamaan dengan prompt, jadi angka 100 % belum mewakili ucapan nyata. Perlu set uji
   terpisah dari transkrip faster-whisper rekaman suara asli.
+
+## 2026-12-25 — Pipeline suara: faster-whisper + Silero VAD (tanpa mic)
+- apt: `python3-venv`, `python3-pip` (--no-install-recommends).
+- venv `~/sabda_venv` dengan `--system-site-packages` (rclpy ROS tetap terbaca; dipilih ketimbang conda karena ROS2 Jazzy dibangun untuk Python 3.12 sistem). Ukuran ±194 MB.
+- `pip install faster-whisper` → 1.2.1; Silero VAD versi ONNX ikut di dalamnya (tidak perlu PyTorch). Versi dikunci di `tools/requirements-suara.txt`.
+- Masalah: PyAV 19.1.0 (terbaru) menghapus argumen `metadata_errors` → `TypeError` di `decode_audio`. Solusi: `pip install "av<17"` → 16.1.0.
+- Peringatan pip "fastapi 0.101 butuh starlette<0.28" berasal dari paket apt sistem yang sudah ada sebelumnya; venv tidak memasang starlette/fastapi; web SABDA tetap HTTP 200.
+- Model `base` (int8) diunduh otomatis ke `~/.cache/huggingface` (142 MB).
+- Alat baru: `tools/jaga_tegangan.py` (pengaman tegangan umum: jalankan perintah apa pun, hentikan bila EXT5V_V < 4,75 V atau alarm under-voltage) dan `tools/uji_whisper.py` (uji berbasis file: VAD, muat model, RTF).
+- Uji file contoh `jfk.flac` (11 s, bahasa Inggris, dari repo resmi SYSTRAN/faster-whisper), 4 thread, beam 1, VAD aktif:
+  - VAD: 168 ms, 4 bagian ucapan (10,42 s).
+  - Muat model: 1,3 s dari cache (114 s saat unduh pertama).
+  - Transkripsi: 3,46–3,73 s, **RTF 0,31–0,34**; teks persis sama dengan aslinya.
+  - Tegangan terendah 5,080 V, throttled 0x0, suhu 35,6 °C.
+- Belum: uji bahasa Indonesia dan uji dari mic USB (ditunda sesuai permintaan).

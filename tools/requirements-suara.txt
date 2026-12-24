@@ -1,0 +1,8 @@
+# Paket pipeline suara di Pi (venv ~/sabda_venv, dibuat dengan --system-site-packages agar rclpy terbaca)
+# Pasang: ~/sabda_venv/bin/pip install -r tools/requirements-suara.txt
+faster-whisper==1.2.1   # Silero VAD (ONNX) sudah termasuk di dalamnya, tanpa PyTorch
+ctranslate2==4.9.5
+av==16.1.0              # PyAV 19 menghapus argumen metadata_errors yang dipakai faster-whisper 1.2.1
+onnxruntime==1.32.0
+tokenizers==0.23.3
+huggingface_hub==2.8.0
