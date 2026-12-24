@@ -1,20 +1,35 @@
 """NLU perintah suara SABDA dengan Qwen2.5 1.5B (Ollama).
 
 Teks transkrip (keluaran faster-whisper) -> {"intent": ..., "tujuan": ...}.
-Tiga lapis pengaman:
+Empat lapis pengaman:
   1. Prompt sistem + contoh (few-shot) + sinonim tiap ruangan.
   2. Keluaran dikunci JSON schema (enum) lewat `format` Ollama: model tidak bisa menulis nilai di luar daftar.
-  3. Validasi di Python: kombinasi yang tidak masuk akal dinormalkan (mis. antar_dokumen tanpa tujuan).
+  3. Validasi di Python: kombinasi yang tidak masuk akal dinormalkan.
+  4. Verifikasi tujuan: tujuan pilihan LLM hanya diterima bila namanya benar-benar ada di transkrip
+     (pencocokan kata yang toleran salah eja). Robot tidak boleh berangkat ke ruangan yang tidak disebut.
 """
+from __future__ import annotations
+
 import json
+import re
 import time
 import urllib.request
+from difflib import SequenceMatcher
 
 OLLAMA_URL = "http://127.0.0.1:11434/api/chat"
 MODEL = "qwen2.5:1.5b"
 
 INTENTS = ["antar_dokumen", "kembali", "berhenti", "tidak_dikenal"]
 TUJUAN = ["asisten_lab", "pak_kuasairi", "pak_umam", "pak_fuad"]
+
+# Kata kunci tiap tujuan (bentuk dasar + variasi salah dengar yang umum dari ASR)
+KATA_KUNCI = {
+    "asisten_lab": ["asisten", "aslab", "laboratorium", "lab"],
+    "pak_kuasairi": ["kuasairi", "kuasari", "kuasiri", "kwasairi"],
+    "pak_umam": ["umam", "pakumam"],
+    "pak_fuad": ["fuad", "puad", "foad"],
+}
+AMBANG_MIRIP = 0.75
 
 SCHEMA = {
     "type": "object",
@@ -74,6 +89,19 @@ def validate(d: dict) -> dict:
     return {"intent": intent, "tujuan": tujuan}
 
 
+def _kata(text: str) -> list:
+    return re.findall(r"[a-z]+", text.lower().replace("'", ""))
+
+
+def tujuan_disebut(text: str, tujuan: str) -> bool:
+    """True bila salah satu kata kunci tujuan muncul di teks (persis atau mirip >= AMBANG_MIRIP)."""
+    for w in _kata(text):
+        for k in KATA_KUNCI[tujuan]:
+            if w == k or (len(k) >= 4 and SequenceMatcher(None, w, k).ratio() >= AMBANG_MIRIP):
+                return True
+    return False
+
+
 def parse(text: str, model: str = MODEL, threads: int | None = None, timeout: float = 60.0) -> dict:
     """Kembalikan {"intent", "tujuan", "latency_s", "raw"}."""
     opts = {"temperature": 0}
@@ -89,5 +117,7 @@ def parse(text: str, model: str = MODEL, threads: int | None = None, timeout: fl
         d = validate(json.loads(raw))
     except ValueError:
         d = {"intent": "tidak_dikenal", "tujuan": None}
+    if d["tujuan"] and not tujuan_disebut(text, d["tujuan"]):
+        d["tujuan"] = None
     d.update(latency_s=round(time.time() - t, 2), raw=raw)
     return d
