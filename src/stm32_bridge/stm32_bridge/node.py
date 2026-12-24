@@ -9,6 +9,9 @@ Publish:
   /encoder/ticks       std_msgs/Int32MultiArray   [kiri, kanan]
   /stm32/status        diagnostic_msgs/DiagnosticStatus (flag, CRC error, kalibrasi BNO055, umur data)
 
+Subscribe:
+  /estop               std_msgs/Bool (transient local)  True -> kirim ESTOP ke STM32
+
 Kirim HEARTBEAT ke STM32 tiap 50 ms. Node ini belum mengirim perintah gerak:
 motor tetap mati (firmware hanya menyalakan motor lewat MOTOR_PWM).
 """
@@ -23,7 +26,8 @@ from geometry_msgs.msg import Vector3Stamped
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import Imu, MagneticField, Range, Temperature
-from std_msgs.msg import Int32MultiArray
+from rclpy.qos import DurabilityPolicy, QoSProfile
+from std_msgs.msg import Bool, Int32MultiArray
 
 from stm32_bridge import sabda_proto as sp
 
@@ -57,6 +61,9 @@ class Stm32Bridge(Node):
         self.calib = None
         self.stats = {'frames': 0, 'unknown': 0}
 
+        latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        self.create_subscription(Bool, 'estop', self.on_estop, latched)
+
         self.create_timer(0.05, self.send_heartbeat)
         self.create_timer(1.0, self.watchdog)
         self.reader = threading.Thread(target=self.read_loop, daemon=True)
@@ -84,6 +91,15 @@ class Stm32Bridge(Node):
     def send_heartbeat(self):
         self.seq = (self.seq + 1) & 0xFF
         self.write(sp.encode(sp.HEARTBEAT, self.seq))
+
+    def on_estop(self, msg: Bool):
+        if not msg.data:
+            return
+        # Dikirim 3x: satu frame bisa rusak di jalan (CRC), ESTOP di firmware idempoten
+        for _ in range(3):
+            self.seq = (self.seq + 1) & 0xFF
+            self.write(sp.encode(sp.ESTOP, self.seq))
+        self.get_logger().warn('E-STOP dikirim ke STM32')
 
     def read_loop(self):
         parser = sp.Parser()

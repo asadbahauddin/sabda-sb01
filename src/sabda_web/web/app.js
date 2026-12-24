@@ -137,3 +137,45 @@ function connect() {
   };
 }
 connect();
+
+// ------------------------------------------------------- restart / shutdown
+const POWER_TEXT = {
+  reboot: { title: 'Restart Raspberry Pi?', text: 'Web akan terputus ±1 menit lalu tersambung lagi (login ulang).',
+            yes: 'Ya, restart', done: 'Pi sedang restart… halaman akan meminta login lagi setelah Pi hidup.' },
+  shutdown: { title: 'Matikan Raspberry Pi?', text: 'Motor dikunci (E-STOP). Pi tidak bisa dinyalakan dari web: '
+              + 'robot harus dinyalakan ulang manual.', yes: 'Ya, matikan',
+              done: 'Pi sedang dimatikan. Cabut daya setelah LED hijau Pi berhenti berkedip.' },
+};
+let powerAction = null;
+function closeConfirm() { $('confirm').hidden = true; powerAction = null; }
+document.querySelectorAll('[data-power]').forEach((b) => b.addEventListener('click', () => {
+  powerAction = b.dataset.power;
+  const t = POWER_TEXT[powerAction];
+  $('confirm-title').textContent = t.title;
+  $('confirm-text').textContent = t.text;
+  $('confirm-yes').textContent = t.yes;
+  $('confirm').hidden = false;
+  $('confirm-no').focus();
+}));
+$('confirm-no').addEventListener('click', closeConfirm);
+$('confirm').addEventListener('click', (e) => { if (e.target === $('confirm')) closeConfirm(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('confirm').hidden) closeConfirm(); });
+$('confirm-yes').addEventListener('click', async () => {
+  const action = powerAction;
+  closeConfirm();
+  const msg = $('power-msg');
+  msg.className = 'small muted';
+  msg.textContent = 'Mengirim perintah…';
+  try {
+    const r = await fetch('/api/system/' + action, { method: 'POST' });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401) { location.href = '/login'; return; }
+    if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
+    msg.className = 'small t-warn';
+    msg.textContent = POWER_TEXT[action].done;
+    document.querySelectorAll('[data-power]').forEach((b) => { b.disabled = true; });
+  } catch (err) {
+    msg.className = 'small t-bad';
+    msg.textContent = 'Gagal: ' + err.message;
+  }
+});

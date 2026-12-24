@@ -8,7 +8,8 @@ from geometry_msgs.msg import Vector3Stamped
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import Imu, MagneticField, Range, Temperature
-from std_msgs.msg import Int32MultiArray
+from rclpy.qos import DurabilityPolicy, QoSProfile
+from std_msgs.msg import Bool, Int32MultiArray
 
 LEVELS = {0: 'OK', 1: 'WARN', 2: 'ERROR', 3: 'STALE'}
 
@@ -35,6 +36,12 @@ class RosGateway(Node):
             self.create_subscription(Range, f'ultrasonic/{n}', lambda m, n=n: self._us(n, m), q)
         self.create_subscription(Int32MultiArray, 'encoder/ticks', self._enc, 10)
         self.create_subscription(DiagnosticStatus, 'stm32/status', self._status, 10)
+        latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        self._pub_estop = self.create_publisher(Bool, 'estop', latched)
+
+    def estop(self):
+        """Minta stm32_bridge mengirim ESTOP ke STM32 (motor dikunci sampai ESTOP_RESET)."""
+        self._pub_estop.publish(Bool(data=True))
 
     def _put(self, key, value):
         with self._lock:

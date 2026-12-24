@@ -60,3 +60,16 @@ button.link { border: 0; background: none; color: var(--accent); cursor: pointer
                      color: #fff; font-weight: 600; cursor: pointer; }
 .err { color: var(--bad); min-height: 1.4em; margin: 0; }
 @media (max-width: 520px) { .us { grid-template-columns: 105px 1fr 60px; } .big { font-size: 34px; } }
+.power { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+.btn { font: inherit; font-weight: 600; padding: 8px 14px; border-radius: 8px; cursor: pointer;
+       border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+.btn:hover { border-color: var(--muted); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn.danger { background: var(--bad); border-color: var(--bad); color: #fff; }
+.modal { position: fixed; inset: 0; background: rgb(0 0 0 / .45); display: grid; place-items: center;
+         z-index: 10; padding: 16px; }
+.modal[hidden] { display: none; }
+.modal-box { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px;
+             max-width: 380px; width: 100%; }
+.modal-box h2 { margin-top: 0; }
+.modal-box .power { justify-content: flex-end; }
