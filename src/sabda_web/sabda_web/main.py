@@ -152,14 +152,18 @@ def main():
     gw = RosGateway()
     host = gw.declare_parameter('host', '0.0.0.0').value
     port = gw.declare_parameter('port', 8080).value
-    threading.Thread(target=rclpy.spin, args=(gw,), daemon=True).start()
+    spin = threading.Thread(target=rclpy.spin, args=(gw,), daemon=True)
+    spin.start()
     gw.get_logger().info(f'Web SABDA di http://{host}:{port}')
     try:
         uvicorn.run(create_app(gw, password), host=host, port=port, log_level='warning')
     finally:
-        gw.destroy_node()
+        # Urutan penting: hentikan spin dulu, baru hancurkan node. Kalau terbalik proses
+        # abort ("terminate called") dan bisa meninggalkan shared memory DDS yang basi.
         if rclpy.ok():
             rclpy.shutdown()
+        spin.join(timeout=3.0)
+        gw.destroy_node()
 
 
 if __name__ == '__main__':

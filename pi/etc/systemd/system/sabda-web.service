@@ -11,6 +11,8 @@ SupplementaryGroups=dialout video
 WorkingDirectory=/home/asad/sabda_ws
 Environment=ROS_DOMAIN_ID=17
 Environment=PYTHONUNBUFFERED=1
+# Fast DDS tanpa shared memory: sisa /dev/shm dari proses yang mati bisa memutus data antar node
+Environment=FASTDDS_BUILTIN_TRANSPORTS=UDPv4
 ExecStart=/bin/bash -c 'source /opt/ros/jazzy/setup.bash && source /home/asad/sabda_ws/install/setup.bash && exec ros2 launch sabda_web web.launch.py'
 KillSignal=SIGINT
 TimeoutStopSec=15
