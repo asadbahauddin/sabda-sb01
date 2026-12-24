@@ -246,3 +246,7 @@ Catatan: Pi juga dipantau beberapa hari ke depan. Kalau masih mati sendiri tanpa
 - Dugaan penyebab bersama: rail 3V3 Nucleo sempat ~4,6–5 V saat V+ PCA9685 bocor ke VCC (lihat entri sebelumnya).
   Penyebab kebocoran belum ditemukan: wajib dicari sebelum memasang modul pengganti.
 - Pi sempat melaporkan under-voltage (`throttled=0x50000`).
+- Uji lanjutan BNO055 (Pi I2C1): pin I2C ke GND dan ke 3,3 V, kedua orientasi ATX/LRX -> tidak ada ACK.
+  Uji UART lewat CH340 (/dev/ttyUSB0, loopback TX-RX lulus): perintah baca CHIP_ID `AA 01 00 01` di 115200
+  -> tidak ada jawaban `BB 01 A0` (hanya 1 byte acak sesekali, diduga crosstalk); 57600/38400/9600 kosong.
+  Kesimpulan: BNO055 rusak, perlu diganti.
