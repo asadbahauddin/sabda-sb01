@@ -273,3 +273,14 @@ Catatan: Pi juga dipantau beberapa hari ke depan. Kalau masih mati sendiri tanpa
 - Uji NLU ulang (`tools/uji_nlu_llm.py`, dijaga skrip yang menghentikan model bila tegangan < 4,75 V / alarm):
   muat model 10,6 s; tiap perintah 2,9–4,2 s, ~7 token/s; **benar 5/7** (salah: "kirim map ini ke pak fuad" ->
   berhenti; "cuacanya cerah" -> antar_dokumen). Tegangan terendah 5,10 V, throttled 0x0, suhu 36,7 °C.
+
+## 2026-12-25 — Perbaikan NLU (Qwen2.5 1.5B) v1 -> v2
+- `tools/nlu_qwen.py` (v2): prompt sistem + sinonim ruangan + 10 contoh few-shot (/api/chat), keluaran dikunci
+  JSON schema enum (`format`), validasi kombinasi, dan verifikasi tujuan berbasis kata kunci (difflib >= 0,75)
+  agar robot tidak berangkat ke ruangan yang tidak disebut.
+- Set uji `tools/data/nlu_uji.json`: 30 kalimat (variasi kalimat, salah eja ala ASR, orang di luar daftar,
+  berhenti/kembali, obrolan). Semua uji dijalankan di Pi dengan penjaga tegangan.
+- Hasil: v1 20/30 (67 %), median 3,25 s · v2 awal 29/30 · **v2 final 30/30 (100 %), median 2,92 s, maks 3,79 s**.
+  Tegangan terendah 5,07 V, throttled 0x0. CSV per kalimat: `tools/data/hasil/`.
+- Catatan: set uji dibuat bersamaan dengan prompt, jadi angka 100 % belum mewakili ucapan nyata. Perlu set uji
+  terpisah dari transkrip faster-whisper rekaman suara asli.

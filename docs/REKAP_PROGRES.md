@@ -64,9 +64,9 @@ Keterangan: ✅ selesai & terverifikasi · 🟡 sebagian / perlu dicek · ❌ be
 | Item | Status | Catatan |
 |---|---|---|
 | Ollama + Qwen2.5 1.5B (Q4_K_M) | ✅ | Jalan di Pi: ~3–4 s per perintah, ~7 token/s. Uji awal 5/7 benar (`tools/uji_nlu_llm.py`) |
-| Prompt NLU diperbaiki (contoh few-shot, validasi JSON) | ❌ | Target akurasi tinggi untuk 4 ruangan |
+| Prompt NLU v2 (few-shot, JSON schema, verifikasi tujuan) | ✅ | 30/30 pada set uji teks (v1: 20/30), median 2,9 s. Perlu uji ulang dengan transkrip suara asli |
 | Silero VAD + faster-whisper base | ❌ | |
-| Prompt NLU → JSON intent (4 ruangan: asisten lab, Pak Kuasairi, Pak Umam, Pak Fuad) | ❌ | |
+| Prompt NLU → JSON intent (4 ruangan: asisten lab, Pak Kuasairi, Pak Umam, Pak Fuad) | ✅ | `tools/nlu_qwen.py` |
 | Mapping slam_toolbox | ❌ | Butuh LIDAR + odometri |
 | AMCL + Nav2, EKF robot_localization | ❌ | Butuh IMU & encoder |
 | AprilTag validasi ruangan | ❌ | |

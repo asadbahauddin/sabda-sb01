@@ -1,0 +1,31 @@
+versi,kalimat,intent_harap,tujuan_harap,intent,tujuan,benar,latensi_s
+v2,tolong antarkan dokumen ini ke ruangan pak umam,antar_dokumen,pak_umam,antar_dokumen,pak_umam,True,3.36
+v2,bawa berkas ke asisten lab ya,antar_dokumen,asisten_lab,antar_dokumen,asisten_lab,True,3.29
+v2,kirim map ini ke pak fuad,antar_dokumen,pak_fuad,antar_dokumen,pak_fuad,True,3.26
+v2,antar ke pak kuasairi,antar_dokumen,pak_kuasairi,antar_dokumen,pak_kuasairi,True,3.72
+v2,robot tolong bawakan surat ini ke pak umam sekarang,antar_dokumen,pak_umam,antar_dokumen,pak_umam,True,3.42
+v2,antarkan ke pakumam,antar_dokumen,pak_umam,antar_dokumen,pak_umam,True,3.27
+v2,ke ruang asisten laboratorium ya bawa dokumen ini,antar_dokumen,asisten_lab,antar_dokumen,asisten_lab,True,3.38
+v2,kertas ini kasih ke aslab,antar_dokumen,asisten_lab,antar_dokumen,asisten_lab,True,3.25
+v2,tolong ke pak fu'ad antar berkas,antar_dokumen,pak_fuad,antar_dokumen,pak_fuad,True,3.31
+v2,antar map ke pak foad,antar_dokumen,pak_fuad,antar_dokumen,pak_fuad,True,3.27
+v2,bawa dokumen ke pak kwasairi,antar_dokumen,pak_kuasairi,antar_dokumen,pak_kuasairi,True,3.79
+v2,kirimkan surat ke ruangan pak kuasiri,antar_dokumen,pak_kuasairi,antar_dokumen,pak_kuasairi,True,3.79
+v2,pak umam butuh dokumen ini tolong antar,antar_dokumen,pak_umam,antar_dokumen,pak_umam,True,3.33
+v2,antarkan berkas,antar_dokumen,,antar_dokumen,,True,2.71
+v2,tolong kirim dokumen ke bu sari,antar_dokumen,,antar_dokumen,,True,3.33
+v2,berhenti sekarang,berhenti,,berhenti,,True,2.63
+v2,stop,berhenti,,berhenti,,True,2.54
+v2,tunggu jangan jalan dulu,berhenti,,berhenti,,True,2.64
+v2,batal batal berhenti,berhenti,,berhenti,,True,2.57
+v2,kembali ke tempat awal,kembali,,kembali,,True,2.43
+v2,pulang ya robot,kembali,,kembali,,True,2.43
+v2,balik ke posisi semula,kembali,,kembali,,True,2.44
+v2,kembali ke base,kembali,,kembali,,True,2.39
+v2,hari ini cuacanya cerah,tidak_dikenal,,tidak_dikenal,,True,2.91
+v2,halo robot apa kabar,tidak_dikenal,,tidak_dikenal,,True,2.94
+v2,siapa namamu,tidak_dikenal,,tidak_dikenal,,True,2.87
+v2,putar lagu dong,tidak_dikenal,,tidak_dikenal,,True,2.9
+v2,nyalakan lampu,tidak_dikenal,,tidak_dikenal,,True,2.91
+v2,terima kasih,tidak_dikenal,,tidak_dikenal,,True,2.84
+v2,eh,tidak_dikenal,,tidak_dikenal,,True,2.85
