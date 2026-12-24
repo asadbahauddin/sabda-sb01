@@ -206,3 +206,15 @@ Catatan: Pi juga dipantau beberapa hari ke depan. Kalau masih mati sendiri tanpa
 - Verifikasi: `is-active`=active, `is-enabled`=enabled, restart → tetap 1 proses bridge, HTTP 200. **Reboot** → service jalan otomatis (uptime 0 menit, UART terbuka, web di 8080), dari laptop `http://sabda:8080/login` → 200.
 - Perintah: `sudo systemctl status|restart|stop sabda-web`, log: `journalctl -u sabda-web -f`.
 - Catatan: selama service jalan, `/dev/ttyAMA0` dipakai bridge — hentikan service dulu sebelum menguji UART manual.
+
+## 2026-12-25 — Tombol Restart & Matikan Pi di web
+- Baru: `/etc/polkit-1/rules.d/50-sabda-power.rules` (root:root 644, salinan `pi/etc/polkit-1/rules.d/`).
+  Hanya mengizinkan user `asad` aksi logind reboot/power-off (+ multiple-sessions, ignore-inhibit) tanpa password.
+  Rollback: `sudo rm /etc/polkit-1/rules.d/50-sabda-power.rules` (polkitd memuat ulang otomatis).
+- sabda_web: `POST /api/system/reboot|shutdown` (wajib login, cek `CanReboot/CanPowerOff` logind = "yes",
+  eksekusi `systemctl reboot|poweroff` setelah 1,5 s). Dashboard: tombol + kotak konfirmasi di halaman.
+- Shutdown: web publish `/estop` (std_msgs/Bool, transient local) -> stm32_bridge kirim ESTOP 3x.
+  Restart: tidak E-STOP (ESTOP firmware terkunci sampai ESTOP_RESET); motor dihentikan failsafe 200 ms.
+- Verifikasi: polkitd memuat 7 rule; CanReboot/CanPowerOff = "yes"; tanpa login -> 401;
+  restart lewat API -> HTTP 200, web kembali dalam 43 s, `sabda-web` active.
+  Shutdown lewat web dan jalur `/estop` -> ESTOP belum diuji sungguhan.
