@@ -73,6 +73,7 @@ function render(s) {
       while (tempHist.length && s.t - tempHist[0][0] > TEMP_HIST_S) tempHist.shift(); drawTemp(); }
   }
   $('pi-fan').textContent = p.fan_rpm === null ? '–' : p.fan_rpm + ' rpm';
+  renderPower(s.t, p.power || {});
   const thr = p.throttled || {};
   $('pi-thr').innerHTML = thr.raw === null ? '–' : thr.flags.length
     ? `<span class="t-bad">${thr.flags.join(', ')}</span> (${thr.raw})` : `<span class="t-ok">normal</span> (${thr.raw})`;
@@ -302,4 +303,20 @@ function renderServo(sv) {
     const c = sv.channels[n];
     $(n + '-us').textContent = c.us === null ? '' : `(${c.us} µs)`;
   });
+}
+
+// ----------------------------------------------------------- daya Pi
+// Pi 5 menandai under-voltage di bawah ~4,63 V; < 4,9 V saat beban = adaptor/kabel pas-pasan.
+const V5_HIST_S = 600, v5Hist = [];
+const v5Class = (v) => (v < 4.75 ? 't-bad' : v < 4.95 ? 't-warn' : 't-ok');
+function renderPower(t, pw) {
+  const v = pw.ext5v_v;
+  if (v === null || v === undefined) { $('pi-v5').textContent = '–'; return; }
+  v5Hist.push([t, v]);
+  while (v5Hist.length && t - v5Hist[0][0] > V5_HIST_S) v5Hist.shift();
+  const vmin = Math.min(...v5Hist.map((x) => x[1]));
+  $('pi-v5').innerHTML = `<span class="${v5Class(v)}">${v.toFixed(2)} V</span>`
+    + (pw.undervolt ? ' <span class="pill bad">UNDER-VOLTAGE</span>' : '');
+  $('pi-v5min').innerHTML = `<span class="${v5Class(vmin)}">${vmin.toFixed(2)} V</span>`;
+  $('pi-w').textContent = pw.rails_w === null ? '–' : pw.rails_w.toFixed(1) + ' W (tanpa perangkat USB)';
 }
