@@ -117,7 +117,13 @@ class Stm32Bridge(Node):
             for frame in parser.feed(data):
                 self.last_rx = time.monotonic()
                 self.stats['frames'] += 1
-                self.on_frame(sp.decode(frame))
+                try:
+                    self.on_frame(sp.decode(frame))
+                except Exception as e:          # satu frame aneh tidak boleh mematikan thread
+                    if not rclpy.ok():
+                        return
+                    self.get_logger().error(f'Gagal memproses frame: {e!r}',
+                                            throttle_duration_sec=5.0)
 
     # ------------------------------------------------------------- publishing
     def on_frame(self, d: dict):
@@ -213,9 +219,14 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
-        node.destroy_node()
+        # Hentikan thread pembaca dulu (ia ikut publish), baru hancurkan node:
+        # destroy_node menunggu publisher bebas, dan bisa terpotong SIGINT kedua.
         if rclpy.ok():
             rclpy.shutdown()
+        node.reader.join(timeout=2.0)
+        if node.ser is not None:
+            node.ser.close()
+        node.destroy_node()
 
 
 if __name__ == '__main__':
