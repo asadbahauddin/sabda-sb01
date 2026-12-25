@@ -1,0 +1,19 @@
+[python-1] [INFO] [1798179253.540350686] [voice_node]: Memuat faster-whisper 'base' int8 ...
+[python-1] [INFO] [1798179256.658061625] [voice_node]: ASR siap (3.1 s). Memanaskan NLU (Ollama) ...
+[python-1] [INFO] [1798179259.628297631] [voice_node]: NLU siap (3.0 s)
+[python-1] [INFO] [1798179259.630094226] [voice_node]: Pipeline suara siap. Kirim path audio ke /voice/uji_file untuk uji.
+file               status              intent         tujuan        audio    ASR    NLU  total  transkrip
+01_umam            ok                  antar_dokumen  pak_umam        3.3   2606   3310    6.2  'Sabda, antarkan dokumen ke Pak Umam.'
+02_aslab           ok                  antar_dokumen  asisten_lab     3.3   2726   3310    6.2  'Sabda, antar berkasini ke asisten lab.'
+03_berhenti        ok                  berhenti       -               1.8   2454   2540    5.1  'Sabda, berhenti.'
+04_kembali         ok                  kembali        -               2.9   2635   2490    5.3  'Sabda, kembali ke tempat samula.'
+05_tanpa_panggil   tanpa_kata_panggil  -              -               2.5   2522      0    2.7  'Antarkan dokumen ke Pak Fuad.'
+06_kuasairi        ok                  antar_dokumen  pak_kuasairi    3.3   2654   3850    6.7  'Sabda, antar surak ke Pak Kuasairi.'
+07_dua_kalimat     ok                  berhenti       -               1.8   2426   2530   11.0  'Sabda, berhenti.'
+07_dua_kalimat     ok                  antar_dokumen  pak_umam        3.5   2653   3310   11.0  'Sabda, antarkan dokumen ke Pak Umam.'
+/voice_busy: 8 kali true, nilai terakhir = False
+[INFO] [python-1]: process has finished cleanly [pid 117905]
+[jaga] tegangan 5 V terendah: 5.071 V, durasi 57 s
+throttled=0x0
+temp=33.4'C
+SELESAI

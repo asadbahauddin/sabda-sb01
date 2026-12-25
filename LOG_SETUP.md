@@ -307,3 +307,12 @@ Catatan: Pi juga dipantau beberapa hari ke depan. Kalau masih mati sendiri tanpa
 - Uji paksa ke lab: `wpa_cli select_network 0` + timer `enable_network all` 90 s. Hasil: SSID UTM-LabEksak 5785 MHz, −49 dBm, IP 172.16.8.70/21, gw 172.16.8.1, generate_204 → 204 (tanpa captive portal), Tailscale & web `sabda:8080` HTTP 200. Timer pemulihan lalu dihentikan.
 - Kedua jaringan aktif di wpa_supplicant; Pi memakai yang tersedia.
 - Catatan keamanan: jaringan terbuka + password lemah → disarankan ufw membatasi SSH/web hanya lewat Tailscale (menunggu persetujuan).
+
+## 2026-12-25 — Node ROS pipeline suara (sabda_voice + sabda_interfaces)
+- Paket baru: `sabda_interfaces` (msg `VoiceCommand`: stamp, transcript, intent, tujuan, status, durasi_audio_s, latency_asr_ms, latency_nlu_ms, raw_nlu) dan `sabda_voice` (ament_python).
+- Modul: `pemotong.py` (endpointing VAD, hening 0,6 s, min 0,4 s, maks 8 s), `kata_panggil.py` ("Sabda" toleran ejaan, di 3 kata pertama), `asr.py` (faster-whisper base int8, bahasa id, beam 1, prompt awal berisi nama robot & ruangan), `nlu.py` (dipindah dari tools/nlu_qwen.py; tools/ tetap bisa memakai lewat penghubung), `node.py`.
+- Topic: `/voice/uji_file` (String, masuk), `/voice_busy` (Bool, latched; true selama ASR+NLU), `/voice/command` (VoiceCommand). Pemicu: selalu dengar + kata panggil (pilihan user).
+- Jalankan: `ros2 launch sabda_voice voice.launch.py` (node memakai Python venv lewat `prefix`).
+- apt: `espeak-ng`, `python3-pytest`. Uji unit: 11 lulus.
+- Perbaikan: pemanasan Whisper (1 s hening + prompt) membuat Whisper mengarang teks sampai batas token → siap 118 s; kini tanpa prompt + `max_new_tokens=4` → ASR siap 3,1 s, NLU siap 3,0 s. Model dimuat `local_files_only` dulu. Node menutup bersih (`ExternalShutdownException` ditangani).
+- Uji alur dengan audio espeak-ng (suara sintetis, bukan ukuran akurasi): 8/8 benar (6 perintah ber-kata panggil, 1 diabaikan karena tanpa kata panggil, 1 file berisi 2 kalimat terpotong jadi 2). ASR 2,4–2,7 s (Whisper selalu memproses jendela 30 s sehingga waktunya hampir tetap), NLU 2,5–3,9 s, total 5,1–6,7 s per perintah. Tegangan terendah 5,071 V, throttled 0x0, 33,4 °C. Hasil: `tools/data/hasil/2026-12-25_pipeline_suara_espeak.txt`.

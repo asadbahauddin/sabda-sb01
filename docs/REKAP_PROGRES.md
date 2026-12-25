@@ -66,7 +66,9 @@ Keterangan: ✅ selesai & terverifikasi · 🟡 sebagian / perlu dicek · ❌ be
 | Ollama + Qwen2.5 1.5B (Q4_K_M) | ✅ | Jalan di Pi: ~3–4 s per perintah, ~7 token/s. Uji awal 5/7 benar (`tools/uji_nlu_llm.py`) |
 | Prompt NLU v2 (few-shot, JSON schema, verifikasi tujuan) | ✅ | 30/30 pada set uji teks (v1: 20/30), median 2,9 s. Perlu uji ulang dengan transkrip suara asli |
 | Silero VAD + faster-whisper base | 🟡 | Terpasang di venv `~/sabda_venv` (VAD ONNX bawaan, tanpa PyTorch). Uji file 11 s: RTF 0,31–0,34, muat model 1,3 s, teks tepat. Belum: uji bahasa Indonesia & mic USB |
-| Prompt NLU → JSON intent (4 ruangan: asisten lab, Pak Kuasairi, Pak Umam, Pak Fuad) | ✅ | `tools/nlu_qwen.py` |
+| Prompt NLU → JSON intent (4 ruangan: asisten lab, Pak Kuasairi, Pak Umam, Pak Fuad) | ✅ | `src/sabda_voice/sabda_voice/nlu.py` |
+| Node ROS pipeline suara (`sabda_voice`) | 🟡 | VAD → Whisper → kata panggil "Sabda" → NLU → `/voice/command`, `/voice_busy`. Uji audio espeak: 8/8, ±5–7 s per perintah, siap 6 s. Belum: input mic, intent → goal Nav2, kartu suara di web |
+| WiFi UTM-LabEksak | ✅ | Ditambahkan di samping hotspot; Tailscale `sabda` tetap |
 | Mapping slam_toolbox | ❌ | Butuh LIDAR + odometri |
 | AMCL + Nav2, EKF robot_localization | ❌ | Butuh IMU & encoder |
 | AprilTag validasi ruangan | ❌ | |
