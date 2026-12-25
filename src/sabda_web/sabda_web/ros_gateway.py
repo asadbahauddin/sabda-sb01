@@ -52,6 +52,20 @@ class RosGateway(Node):
     def encoder_reset(self):
         self._pub_enc_reset.publish(Empty())
 
+    def encoder_raw(self):
+        """(tick mentah {l, r}, umur detik) atau (None, None)."""
+        with self._lock:
+            v = self._d.get('encoder')
+        if not v:
+            return None, None
+        t, (left, right) = v[0], v[1][:2]
+        return {'l': left, 'r': right}, time.monotonic() - t
+
+    def stm32_flags(self) -> str:
+        with self._lock:
+            v = self._d.get('stm32')
+        return v[1]['values'].get('flags', '') if v else ''
+
     def _put(self, key, value):
         with self._lock:
             self._d[key] = (time.monotonic(), value)

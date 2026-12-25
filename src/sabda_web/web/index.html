@@ -138,6 +138,86 @@
       <p id="m-msg" class="small t-bad"></p>
     </div>
   </div>
+
+  <div class="grid" style="margin-top:16px">
+    <div class="card">
+      <h2>Kalibrasi roda</h2>
+      <table class="kv">
+        <tr><th></th><td><b>Kiri</b></td><td><b>Kanan</b></td></tr>
+        <tr><th>Arah dicek</th><td id="k-arah-l">–</td><td id="k-arah-r">–</td></tr>
+        <tr><th>Tick / putaran (CPR)</th><td id="k-cpr-l">–</td><td id="k-cpr-r">–</td></tr>
+      </table>
+      <h3>1. Cek arah</h3>
+      <p class="muted small">Roda diputar sebentar (±0,6 s). Lalu jawab apakah roda bergerak <b>maju</b>
+        (seperti saat robot berjalan ke depan).</p>
+      <div class="power">
+        <button class="btn" id="cek-l">Cek arah kiri</button>
+        <button class="btn" id="cek-r">Cek arah kanan</button>
+      </div>
+      <div id="cek-tanya" class="banner warn" hidden style="margin-top:10px">
+        Roda <b id="cek-nama">–</b> tadi bergerak maju? <small class="muted" id="cek-delta"></small>
+        <div class="power"><button class="btn" id="cek-ya">Ya, maju</button>
+          <button class="btn" id="cek-tidak">Tidak, mundur</button></div>
+      </div>
+      <h3>2. Tick per 1 putaran (pakai garis di roda)</h3>
+      <label>Roda <select id="kal-roda"><option value="l">Kiri</option><option value="r">Kanan</option></select></label>
+      <label class="slider">Kecepatan putar <b id="jog-val">10</b>%
+        <input type="range" id="jog" min="3" max="20" step="1" value="10"></label>
+      <div class="power">
+        <button class="btn" id="kal-mulai">Mulai (garis di posisi awal)</button>
+      </div>
+      <div class="power">
+        <button class="btn hold" id="jog-mundur">◀ Tahan mundur</button>
+        <button class="btn hold" id="jog-maju">Tahan maju ▶</button>
+        <button class="btn hold" id="jog-halus-m">− halus</button>
+        <button class="btn hold" id="jog-halus-p">+ halus</button>
+      </div>
+      <div class="euler" style="margin-top:10px">
+        <div><small>Tick sejak mulai</small><b id="jog-tick">–</b></div>
+        <div><small>Putaran (CPR lama)</small><b id="jog-put">–</b></div>
+        <div><small>Roda</small><b id="jog-roda">–</b></div>
+      </div>
+      <div class="power"><button class="btn" id="kal-simpan">Simpan sebagai 1 putaran</button></div>
+      <p class="muted small">Garis tepat di titik acuan → <b>Mulai</b> → tahan maju sampai garis kembali ke acuan
+        (tepatkan dengan ± halus) → <b>Simpan</b>. Ulangi untuk roda lain.</p>
+    </div>
+
+    <div class="card">
+      <h2>Gerak terukur <span id="g-state" class="pill">–</span></h2>
+      <label>Gerak
+        <select id="g-jenis">
+          <option value="maju">Maju (kedua roda)</option>
+          <option value="mundur">Mundur (kedua roda)</option>
+          <option value="belok_kiri">Belok kiri (putar di tempat)</option>
+          <option value="belok_kanan">Belok kanan (putar di tempat)</option>
+          <option value="kiri_cw">Roda kiri CW (dilihat dari luar)</option>
+          <option value="kiri_ccw">Roda kiri CCW (dilihat dari luar)</option>
+          <option value="kanan_cw">Roda kanan CW (dilihat dari luar)</option>
+          <option value="kanan_ccw">Roda kanan CCW (dilihat dari luar)</option>
+        </select></label>
+      <label style="display:block;margin-top:10px">Jumlah putaran roda
+        <input type="number" id="g-put" min="0.25" max="20" step="0.25" value="1" style="width:90px"></label>
+      <label class="slider">Kecepatan <b id="g-spd-val">20</b>%
+        <input type="range" id="g-spd" min="5" max="30" step="1" value="20"></label>
+      <label class="slider">Duty minimum (roda mulai berputar) <b id="g-min-val">7</b>%
+        <input type="range" id="g-min" min="2" max="20" step="1" value="7"></label>
+      <label><input type="checkbox" id="g-sinkron" checked> Sinkron kiri-kanan (koreksi kecepatan dari encoder)</label>
+      <div class="power">
+        <button class="btn" id="g-jalan">Jalankan</button>
+        <button class="btn stop" id="g-stop">STOP</button>
+      </div>
+      <div class="euler" style="margin-top:10px">
+        <div><small>Kiri (putaran)</small><b id="g-pl">–</b></div>
+        <div><small>Kanan (putaran)</small><b id="g-pr">–</b></div>
+        <div><small>Selisih</small><b id="g-sel">–</b></div>
+      </div>
+      <h3>Hasil terakhir</h3>
+      <table class="kv mono" id="g-hasil"><tr><td class="muted">–</td></tr></table>
+      <h3>Riwayat</h3>
+      <table class="kv mono" id="g-riwayat"><tr><td class="muted">–</td></tr></table>
+      <p class="muted small">Semua hasil juga dicatat di Pi: ~/.local/share/sabda/gerak_terukur.csv</p>
+    </div>
+  </div>
 </section>
 
 <!-- ============================== SERVO ============================== -->

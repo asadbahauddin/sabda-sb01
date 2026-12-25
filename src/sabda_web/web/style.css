@@ -87,3 +87,5 @@ button.link { border: 0; background: none; color: var(--accent); cursor: pointer
 .hold.pressed small { color: #fff !important; }
 .btn.hold { touch-action: none; user-select: none; -webkit-user-select: none; }
 .btn.stop { background: var(--bad); border-color: var(--bad); color: #fff; font-size: 16px; }
+select, input[type=number] { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line);
+                             background: var(--bg); color: var(--ink); }

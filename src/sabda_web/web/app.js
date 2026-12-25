@@ -125,6 +125,7 @@ function render(s) {
   $('r-age').textContent = im.age_s === null ? '–' : fmt(im.age_s, 2) + ' s';
 
   renderMotor(s, v);
+  if (s.gerak) renderGerak(s.gerak);
   renderServo(s.servo);
 }
 
@@ -213,7 +214,10 @@ function startHold(fn, btn) {
   stopHold();
   holdFn = fn;
   btn.classList.add('pressed');
-  const tick = () => { const [l, r] = holdFn(); sendCmd({ cmd: 'motor', l: pm(l), r: pm(r) }); };
+  const tick = () => {                 // fn -> [kiri%, kanan%] (perintah motor) atau objek perintah lain
+    const v = holdFn();
+    sendCmd(Array.isArray(v) ? { cmd: 'motor', l: pm(v[0]), r: pm(v[1]) } : v);
+  };
   tick();
   holdTimer = setInterval(tick, HOLD_MS);
 }
@@ -274,6 +278,78 @@ function renderMotor(s, v) {
   $('enc-l').textContent = en ? en.left : '–';
   $('enc-r').textContent = en ? en.right : '–';
   $('enc-d').textContent = en ? en.left - en.right : '–';
+}
+
+// ------------------------------------------------ kalibrasi roda & gerak terukur
+const NAMA_RODA = { l: 'kiri', r: 'kanan' };
+let cekRoda = null;
+$('cek-l').addEventListener('click', () => { cekRoda = 'l'; sendCmd({ cmd: 'cek_arah', roda: 'l' }); });
+$('cek-r').addEventListener('click', () => { cekRoda = 'r'; sendCmd({ cmd: 'cek_arah', roda: 'r' }); });
+$('cek-ya').addEventListener('click', () => sendCmd({ cmd: 'cek_arah_jawab', roda: cekRoda, maju: true }));
+$('cek-tidak').addEventListener('click', () => sendCmd({ cmd: 'cek_arah_jawab', roda: cekRoda, maju: false }));
+
+bindVal('jog', 'jog-val'); bindVal('g-spd', 'g-spd-val'); bindVal('g-min', 'g-min-val');
+const kalRoda = () => $('kal-roda').value;
+$('kal-mulai').addEventListener('click', () => sendCmd({ cmd: 'kal_mulai', roda: kalRoda() }));
+$('kal-simpan').addEventListener('click', () => sendCmd({ cmd: 'kal_simpan', roda: kalRoda() }));
+const jog = (arah, halus) => () => ({ cmd: 'jog', roda: kalRoda(),
+  pm: arah * pm(halus ? Math.max(3, Math.round(Number($('jog').value) / 2)) : Number($('jog').value)) });
+bindHold($('jog-maju'), jog(1, false)); bindHold($('jog-mundur'), jog(-1, false));
+bindHold($('jog-halus-p'), jog(1, true)); bindHold($('jog-halus-m'), jog(-1, true));
+
+$('g-jalan').addEventListener('click', () => sendCmd({
+  cmd: 'gerak_mulai', jenis: $('g-jenis').value, putaran: Number($('g-put').value),
+  kecepatan_pm: pm(Number($('g-spd').value)), duty_min_pm: pm(Number($('g-min').value)),
+  sinkron: $('g-sinkron').checked }));
+$('g-stop').addEventListener('click', () => { stopHold(); sendCmd({ cmd: 'gerak_stop' }); sendCmd({ cmd: 'stop' }); });
+
+const JENIS = { maju: 'Maju', mundur: 'Mundur', belok_kiri: 'Belok kiri', belok_kanan: 'Belok kanan',
+                kiri_cw: 'Kiri CW', kiri_ccw: 'Kiri CCW', kanan_cw: 'Kanan CW', kanan_ccw: 'Kanan CCW' };
+const sgn = (x) => (x > 0 ? '+' : '') + x;
+function tabelHasil(h) {
+  const baris = [`<tr><th>Gerak</th><td>${JENIS[h.jenis] || h.jenis} ${h.putaran} put., ${h.kecepatan_pm / 10}%, `
+    + `sinkron ${h.sinkron ? 'ON' : 'OFF'}, ${h.durasi_s} s</td></tr>`];
+  for (const r of ['l', 'r']) {
+    const d = h.roda[r];
+    if (!d) continue;
+    baris.push(`<tr><th>${NAMA_RODA[r]}</th><td>${d.tercapai} / ${d.target} tick (${d.putaran} put.), `
+      + `error ${sgn(d.error_tick)} tick = <b>${sgn(d.error_deg)}°</b></td></tr>`);
+  }
+  if (h.selisih_deg !== undefined) baris.push(`<tr><th>Selisih kiri−kanan</th><td><b>${sgn(h.selisih_deg)}°</b></td></tr>`);
+  return baris.join('');
+}
+function renderGerak(g) {
+  const k = g.kal;
+  for (const r of ['l', 'r']) {
+    $('k-arah-' + r).innerHTML = k.arah_dicek[r] ? '<span class="t-ok">✓</span>' : '<span class="t-warn">belum</span>';
+    $('k-cpr-' + r).textContent = k.cpr[r] || 'belum';
+  }
+  const c = g.cek;
+  $('cek-tanya').hidden = !c || !c.delta;
+  if (c && c.delta) { cekRoda = c.roda; $('cek-nama').textContent = NAMA_RODA[c.roda]; $('cek-delta').textContent = `(encoder ${sgn(c.delta)} tick)`; }
+  const jr = g.jog[kalRoda()];
+  $('jog-roda').textContent = NAMA_RODA[kalRoda()];
+  $('jog-tick').textContent = jr ? jr.tick : '–';
+  $('jog-put').textContent = jr && jr.putaran !== null ? jr.putaran : '–';
+
+  const siap = k.cpr.l && k.cpr.r && k.arah_dicek.l && k.arah_dicek.r;
+  if (g.jalan) pill($('g-state'), 'berjalan', 'warn');
+  else if (!siap) pill($('g-state'), 'kalibrasi dulu', 'bad');
+  else if (g.pesan && g.pesan !== 'selesai' && g.pesan !== 'berjalan') pill($('g-state'), 'berhenti', 'bad');
+  else pill($('g-state'), 'siap', 'ok');
+  $('g-jalan').disabled = !!g.jalan;
+  const km = g.jalan ? g.jalan.kemajuan : (g.hasil ? Object.fromEntries(Object.entries(g.hasil.roda).map(([r, d]) => [r, d.putaran])) : {});
+  $('g-pl').textContent = km.l !== undefined ? km.l : '–';
+  $('g-pr').textContent = km.r !== undefined ? km.r : '–';
+  $('g-sel').textContent = km.l !== undefined && km.r !== undefined
+    ? `${sgn(Math.round((Math.abs(km.l) - Math.abs(km.r)) * 3600) / 10)}°` : '–';
+  $('g-hasil').innerHTML = g.hasil ? tabelHasil(g.hasil)
+    : `<tr><td class="muted">${g.pesan && g.pesan !== 'berjalan' ? g.pesan : '–'}</td></tr>`;
+  $('g-riwayat').innerHTML = g.riwayat.length ? g.riwayat.map((h) =>
+    `<tr><td>${JENIS[h.jenis] || h.jenis} ${h.putaran}× ${h.sinkron ? 'S' : '–'}</td><td>`
+    + ['l', 'r'].filter((r) => h.roda[r]).map((r) => `${NAMA_RODA[r][0].toUpperCase()} ${sgn(h.roda[r].error_deg)}°`).join(' ')
+    + (h.selisih_deg !== undefined ? ` | Δ ${sgn(h.selisih_deg)}°` : '') + '</td></tr>').join('')
+    : '<tr><td class="muted">–</td></tr>';
 }
 
 // ---------------------------------------------------------------- servo

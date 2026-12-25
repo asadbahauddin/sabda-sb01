@@ -20,6 +20,7 @@ from ament_index_python.packages import get_package_share_directory
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 
+from sabda_web.gerak import GERAK, GerakTerukur, Kalibrasi, Opsi, tanda_dari_uji
 from sabda_web.ros_gateway import RosGateway
 from sabda_web.servo import CHANNELS, ServoPCA9685
 from sabda_web.sysmon import SysMon
@@ -44,6 +45,11 @@ def power_allowed(action: str) -> bool:
 POWER_DELAY_S = 1.5          # beri waktu jawaban HTTP sampai ke browser
 DEADMAN_S = 0.5              # uji motor: tanpa perintah baru selama ini -> motor 0
 CONTROL_HOLD_S = 1.0         # satu pengendali motor; perangkat lain ditolak selama ini
+KAL_PATH = Path.home() / '.config' / 'sabda' / 'kalibrasi.json'
+LOG_GERAK = Path.home() / '.local' / 'share' / 'sabda' / 'gerak_terukur.csv'
+GERAK_HZ = 25.0
+CEK_ARAH_PM, CEK_ARAH_S = 150, 0.6       # pulsa "Cek arah"
+ENC_BASI_S = 0.3                         # encoder lebih tua dari ini -> gerak terukur dibatalkan
 
 
 def load_password() -> str:
@@ -148,25 +154,205 @@ def create_app(gw: RosGateway, password: str, servo: ServoPCA9685, motor_max_pm:
     @app.on_event('startup')
     async def start_deadman():
         asyncio.create_task(deadman())
+        asyncio.create_task(gerak_loop())
 
     def clamp_pm(v):
         return max(-motor_max_pm, min(motor_max_pm, int(float(v))))
+
+    # ------------------------------------------- gerak terukur & kalibrasi roda
+    kal = Kalibrasi.muat(KAL_PATH)
+    g = {'obj': None, 'hasil': None, 'riwayat': [], 'pesan': '', 'cek': None,
+         'jog_awal': {'l': None, 'r': None}, 'jog_pm': {'l': 0, 'r': 0}}
+
+    def kirim_motor(me, pwm_mentah: dict):
+        l, r = clamp_pm(pwm_mentah['l']), clamp_pm(pwm_mentah['r'])
+        motor.update(owner=me, last=time.monotonic(), moving=(l != 0 or r != 0))
+        gw.motor_pwm(l, r)
+
+    def gerak_hentikan(pesan=''):
+        if g['obj'] is not None:
+            g['obj'] = None
+            g['pesan'] = pesan
+            motor_stop()
+            if pesan:
+                gw.get_logger().warn(f'Gerak terukur dihentikan: {pesan}')
+
+    def catat_hasil(h):
+        g['hasil'] = h
+        g['riwayat'] = ([h] + g['riwayat'])[:20]
+        try:
+            LOG_GERAK.parent.mkdir(parents=True, exist_ok=True)
+            baru = not LOG_GERAK.exists()
+            with LOG_GERAK.open('a') as f:
+                if baru:
+                    f.write('waktu,jenis,putaran,sinkron,kecepatan_pm,durasi_s,'
+                            'target_l,tercapai_l,error_deg_l,target_r,tercapai_r,error_deg_r,selisih_deg\n')
+                rl, rr = h['roda'].get('l', {}), h['roda'].get('r', {})
+                f.write(','.join(str(x) for x in (
+                    time.strftime('%Y-%m-%d %H:%M:%S'), h['jenis'], h['putaran'], int(h['sinkron']),
+                    h['kecepatan_pm'], h['durasi_s'], rl.get('target', ''), rl.get('tercapai', ''),
+                    rl.get('error_deg', ''), rr.get('target', ''), rr.get('tercapai', ''),
+                    rr.get('error_deg', ''), h.get('selisih_deg', ''))) + '\n')
+        except OSError as e:
+            gw.get_logger().error(f'Gagal mencatat hasil gerak: {e}')
+
+    async def gerak_loop():
+        while True:
+            await asyncio.sleep(1.0 / GERAK_HZ)
+            obj = g['obj']
+            if obj is None:
+                continue
+            enc, umur = gw.encoder_raw()
+            if enc is None or umur > ENC_BASI_S:
+                gerak_hentikan('data encoder tidak masuk (STM32 offline?)')
+                continue
+            if 'ESTOP' in gw.stm32_flags():
+                gerak_hentikan('E-STOP aktif')
+                continue
+            if time.monotonic() - obj.t0 > obj.batas_s:
+                gerak_hentikan(f'melebihi batas waktu {obj.batas_s:.0f} s (roda macet/terlalu pelan?)')
+                continue
+            pwm, selesai = obj.langkah(enc)
+            if selesai:
+                motor_stop()
+                g['obj'] = None
+                await asyncio.sleep(0.8)          # tunggu roda benar-benar diam sebelum diukur
+                enc, _ = gw.encoder_raw()
+                h = obj.hasil(enc)
+                h['kecepatan_pm'] = obj.opsi.kecepatan_pm
+                catat_hasil(h)
+                g['pesan'] = 'selesai'
+                continue
+            kirim_motor(obj.owner, pwm)
+
+    def snapshot_gerak():
+        enc, _ = gw.encoder_raw()
+        obj = g['obj']
+        jalan = None
+        if obj is not None and enc is not None:
+            pos = obj.posisi(enc)
+            jalan = {'jenis': obj.jenis, 'putaran': obj.putaran,
+                     'kemajuan': {r: round(pos[r] / kal.cpr[r], 3) for r in obj.aktif}}
+        jog = {}
+        if enc is not None:
+            maju = kal.maju(enc)
+            for r in ('l', 'r'):
+                if g['jog_awal'][r] is not None:
+                    d = maju[r] - g['jog_awal'][r]
+                    jog[r] = {'tick': d, 'putaran': round(d / kal.cpr[r], 3) if kal.cpr[r] else None}
+        return {'jalan': jalan, 'hasil': g['hasil'], 'riwayat': g['riwayat'][:5], 'pesan': g['pesan'],
+                'cek': g['cek'], 'jog': jog,
+                'kal': {'cpr': kal.cpr, 'arah_dicek': kal.arah_dicek,
+                        'tanda_motor': kal.tanda_motor, 'tanda_enc': kal.tanda_enc}}
+
+    async def cek_arah(me, roda):
+        """Pulsa PWM mentah positif pada satu roda; catat perubahan tick mentah."""
+        enc0, umur = gw.encoder_raw()
+        if enc0 is None or umur > ENC_BASI_S:
+            return 'Data encoder tidak masuk'
+        pwm = {'l': 0, 'r': 0}
+        pwm[roda] = CEK_ARAH_PM
+        t_akhir = time.monotonic() + CEK_ARAH_S
+        while time.monotonic() < t_akhir:
+            kirim_motor(me, pwm)
+            await asyncio.sleep(0.05)
+        motor_stop()
+        await asyncio.sleep(0.5)
+        enc1, _ = gw.encoder_raw()
+        delta = enc1[roda] - enc0[roda]
+        g['cek'] = {'roda': roda, 'delta': delta}
+        if delta == 0:
+            return 'Encoder tidak berubah: cek kabel encoder (atau roda tidak berputar)'
+        return None
 
     async def handle_cmd(me: int, msg: dict):
         """Perintah dari browser. Kembalikan teks pemberitahuan untuk browser, atau None."""
         cmd = msg.get('cmd')
         now = time.monotonic()
         if cmd == 'motor':
+            if g['obj'] is not None:
+                return 'Gerak terukur sedang berjalan: tekan STOP dulu'
             if motor['owner'] not in (None, me) and now - motor['last'] < CONTROL_HOLD_S:
                 return 'Motor sedang dikendalikan perangkat lain'
             l, r = clamp_pm(msg.get('l', 0)), clamp_pm(msg.get('r', 0))
             motor.update(owner=me, last=now, moving=(l != 0 or r != 0))
             gw.motor_pwm(l, r)
         elif cmd == 'stop':
+            gerak_hentikan('dihentikan pengguna')
             motor_stop()
+        elif cmd == 'gerak_mulai':
+            if g['obj'] is not None:
+                return 'Gerak terukur sedang berjalan'
+            if motor['owner'] not in (None, me) and now - motor['last'] < CONTROL_HOLD_S:
+                return 'Motor sedang dikendalikan perangkat lain'
+            enc, umur = gw.encoder_raw()
+            if enc is None or umur > ENC_BASI_S:
+                return 'Data encoder tidak masuk (STM32 offline?)'
+            if 'ESTOP' in gw.stm32_flags():
+                return 'E-STOP aktif: tekan Reset E-STOP dulu'
+            try:
+                putaran = float(msg.get('putaran', 1))
+                kec = clamp_pm(abs(float(msg.get('kecepatan_pm', 200))))
+                opsi = Opsi(kecepatan_pm=kec, duty_min_pm=min(kec, clamp_pm(msg.get('duty_min_pm', 70))))
+                obj = GerakTerukur(str(msg.get('jenis')), putaran, kal, enc, opsi,
+                                   sinkron=bool(msg.get('sinkron', True)))
+            except (TypeError, ValueError) as e:
+                return str(e)
+            if not 0 < putaran <= 20:
+                return 'Jumlah putaran 0..20'
+            obj.owner = me
+            obj.batas_s = 10.0 + 20.0 * putaran        # longgar: roda macet -> berhenti sendiri
+            g.update(obj=obj, pesan='berjalan', hasil=None)
+            gw.get_logger().info(f'Gerak terukur: {obj.jenis} {putaran} putaran, {kec / 10:.0f}%, '
+                                 f'sinkron={obj.sinkron}')
+        elif cmd == 'gerak_stop':
+            gerak_hentikan('dihentikan pengguna')
+        elif cmd == 'cek_arah':
+            roda = msg.get('roda')
+            if roda not in ('l', 'r') or g['obj'] is not None:
+                return 'Roda tidak valid / gerak terukur sedang berjalan'
+            return await cek_arah(me, roda)
+        elif cmd == 'cek_arah_jawab':
+            c = g['cek']
+            if not c or c['roda'] != msg.get('roda') or c['delta'] == 0:
+                return 'Jalankan "Cek arah" dulu'
+            tm, te = tanda_dari_uji(bool(msg.get('maju')), c['delta'])
+            r = c['roda']
+            kal.tanda_motor[r], kal.tanda_enc[r], kal.arah_dicek[r] = tm, te, True
+            kal.simpan(KAL_PATH)
+            g['cek'] = None
+            g['jog_awal'][r] = None
+            gw.get_logger().info(f'Arah roda {r}: tanda_motor={tm}, tanda_enc={te}')
+        elif cmd == 'kal_mulai':
+            roda = msg.get('roda')
+            enc, _ = gw.encoder_raw()
+            if roda not in ('l', 'r') or enc is None:
+                return 'Data encoder tidak masuk'
+            g['jog_awal'][roda] = kal.maju(enc)[roda]
+        elif cmd == 'jog':
+            roda = msg.get('roda')
+            if roda not in ('l', 'r') or g['obj'] is not None:
+                return 'Roda tidak valid / gerak terukur sedang berjalan'
+            if motor['owner'] not in (None, me) and now - motor['last'] < CONTROL_HOLD_S:
+                return 'Motor sedang dikendalikan perangkat lain'
+            pwm_maju = {'l': 0, 'r': 0}
+            pwm_maju[roda] = clamp_pm(msg.get('pm', 0))
+            kirim_motor(me, kal.ke_mentah(pwm_maju))
+        elif cmd == 'kal_simpan':
+            roda = msg.get('roda')
+            enc, _ = gw.encoder_raw()
+            if roda not in ('l', 'r') or enc is None or g['jog_awal'][roda] is None:
+                return 'Tekan "Mulai (garis di posisi awal)" dulu'
+            d = abs(kal.maju(enc)[roda] - g['jog_awal'][roda])
+            if d < 50:
+                return f'Hanya {d} tick: roda belum diputar satu putaran?'
+            kal.cpr[roda] = int(d)
+            kal.simpan(KAL_PATH)
+            gw.get_logger().info(f'CPR roda {roda} = {d} tick/putaran')
         elif cmd == 'estop':
             on = bool(msg.get('on', True))
             if on:
+                gerak_hentikan('E-STOP')
                 motor_stop()
             gw.estop(on)
             gw.get_logger().warn(f"E-STOP {'aktif' if on else 'di-reset'} dari web")
@@ -212,7 +398,8 @@ def create_app(gw: RosGateway, password: str, servo: ServoPCA9685, motor_max_pm:
                 await send({'t': time.time(), 'pi': sysmon.read(), **gw.snapshot(),
                             'servo': servo.snapshot(),
                             'motor': {'max_pm': motor_max_pm, 'mine': motor['owner'] == me,
-                                      'moving': motor['moving']}})
+                                      'moving': motor['moving']},
+                            'gerak': snapshot_gerak()})
                 await asyncio.sleep(1.0 / PUSH_HZ)
 
         task = asyncio.create_task(pusher())
@@ -231,6 +418,8 @@ def create_app(gw: RosGateway, password: str, servo: ServoPCA9685, motor_max_pm:
             pass
         finally:
             task.cancel()
+            if g['obj'] is not None and g['obj'].owner == me:
+                gerak_hentikan('browser pengendali terputus')
             if motor['owner'] == me and motor['moving']:
                 motor_stop()                   # browser pengendali putus -> motor berhenti
                 gw.get_logger().warn('Pengendali motor terputus, motor dihentikan')
