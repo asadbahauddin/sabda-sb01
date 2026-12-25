@@ -336,3 +336,10 @@ Catatan: Pi juga dipantau beberapa hari ke depan. Kalau masih mati sendiri tanpa
 - Kalibrasi disimpan di Pi `~/.config/sabda/kalibrasi.json`: CPR (tick/putaran, diukur dengan garis di roda), tanda motor & encoder per roda (dari "Cek arah": pulsa 15 % 0,6 s + jawaban user maju/mundur).
 - Gerak terukur (25 Hz di server web, encoder 50 Hz): naik 0,5 s, melambat 0,25 putaran sebelum target, berhenti per roda, sinkron P (kp 4) pada selisih kemajuan kiri-kanan. Pengaman: duty ≤ motor_max_pm (30 %), batas waktu 10 s + 20 s/putaran, berhenti bila encoder basi > 0,3 s, E-STOP, STOP, atau browser putus.
 - Hasil tiap gerak dicatat ke `~/.local/share/sabda/gerak_terukur.csv` (data skripsi).
+
+## 2026-12-25 — PCA9685 pengganti tidak terdeteksi
+- Pi I2C-1 (GPIO2/3, mode i2c1 RP1 terverifikasi di pinmux): 3000 transaksi ke 0x40 gagal 100 % (NACK), scan 117 alamat semua NACK. Sempat ada "lost arbitration" & "timeout waiting for bus ready" (jalur tertahan LOW) saat user mengubah sambungan; akhirnya bus bersih (NACK rapi, 0 arbitrasi).
+- Uji pembanding: modul disambung ke I2C2 STM32 (PB10/PC12) → boot scan "SCL=1 SDA=1, 0 perangkat". Jadi pin I2C Pi tidak rusak; masalah di modul/sambungannya. Pull-up tambahan tidak perlu (Pi 1,8 kΩ + modul 10 kΩ).
+- Dugaan: modul pengganti ikut rusak bila dicolok ke konektor PCB yang dulu bocor 5 V. Langkah berikut (user): uji modul dengan jumper langsung ke header Pi tanpa PCB; ukur VCC/SDA/SCL konektor PCA di PCB tanpa modul.
+- UART Pi↔STM32 setelah reset: rx_ok naik, crc_err 0.
+- Pi dimatikan (systemctl poweroff).
