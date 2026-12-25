@@ -375,3 +375,10 @@ Catatan: Pi juga dipantau beberapa hari ke depan. Kalau masih mati sendiri tanpa
 - `/etc/asound.conf` (salinan di `pi/etc/asound.conf`): default → plug → softvol "Master" (min -51 dB, max 0 dB, belum dikalibrasi) → plughw:sndrpihifiberry. PCM5102 tidak punya mixer hardware.
 - Volume awal Master 30% (-35,8 dB) sesuai permintaan user. Uji nada 440 Hz kiri lalu kanan (`speaker-test -s 1/-s 2`) berjalan tanpa error.
 - Berikutnya: kalibrasi batas volume maksimal speaker kecil (turunkan `max_dB` sesuai titik suara mulai pecah).
+
+## 2026-12-25 — Web: tab Speaker
+- Modul baru `src/sabda_web/sabda_web/audio.py` (sinus PCM 48 kHz -6 dBFS dengan fade, `espeak-ng -v id` → `aplay -D default`, volume lewat `amixer sset Master`, satu suara sekaligus, STOP membunuh proses). Batas volume `cap_pct` (awal 30%) di `~/.config/sabda/audio.json`; web menolak volume di atas batas kecuali langkah kalibrasi (Naik/Turun 5% + kalimat uji, "Tandai: mulai pecah" → batas = volume − 5%, "Simpan batas = volume ini", reset ke 30%).
+- `main.py`: perintah WebSocket `spk_volume`, `spk_sine`, `spk_say`, `spk_kal`, `spk_stop`; status `speaker` ikut dipush.
+- Layanan `sabda-web`: `SupplementaryGroups` ditambah `audio` (`pi/etc/systemd/system/sabda-web.service`, dipasang ke `/etc/systemd/system/`, `daemon-reload`, restart).
+- Uji di Pi: 21 unit test lulus (6 speaker + 15 gerak). Lewat WebSocket: minta 80% → dibatasi 30%; sinus 2 s berjalan lalu selesai sendiri; ucapkan teks berjalan; STOP menghentikan sinus 10 s; tanpa error.
+- Belum: bunyi dari speaker belum dikonfirmasi user (cek pad XSMT PCM5102, daya XH-A232). Setelah kalibrasi, `max_dB` di `/etc/asound.conf` diturunkan sesuai batas (perlu persetujuan).
