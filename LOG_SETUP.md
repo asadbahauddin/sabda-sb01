@@ -356,3 +356,9 @@ Catatan: Pi juga dipantau beberapa hari ke depan. Kalau masih mati sendiri tanpa
 - PCA9685 bersamaan di bus yang sama: MODE1 0x11, PRE_SCALE 0x1E (default).
 - Firmware STM32 (`App/bno055.c`) mendeteksi alamat 0x28/0x29 otomatis, jadi tidak perlu diubah saat BNO055 dipindah ke I2C2.
 - Pelajaran: PS0 dan PS1 hanya dibaca saat power-on/reset; keduanya wajib ke GND untuk I2C.
+
+## 2026-12-25 — Pemisahan daya & bus I2C: PCA9685 ke Pi, modul lain ke STM32
+- Susunan baru (user): VCC 3,3 V PCA9685 dari Pi (pin 1), SDA/SCL ke I2C-1 Pi. Modul 3,3 V lain (BNO055 dst.) diberi daya 3V3 STM32 dan dibaca lewat I2C2 STM32. Rail 3,3 V Pi dan Nucleo tidak boleh disatukan; hanya GND yang bersama.
+- Verifikasi Pi: I2C-1 hanya 0x40 + 0x70 (PCA9685, MODE1 0x11, PRE_SCALE 0x1E), tanpa 0x29 → bus Pi sudah terpisah dari BNO055. 1000x baca PCA9685: 1000 sukses, 0 lost arbitration.
+- Rail Pi: 3V3_SYS 3,31–3,36 V, ±90 mA (termasuk beban Pi sendiri), EXT5V 5,14 V, `throttled=0x0`.
+- Catatan: hasil scan sempat berganti-ganti selama perakitan (kosong + lost arbitration saat VCC PCA lepas tetapi SDA/SCL tersambung). Uji bocor V+→VCC modul PCA pengganti belum diukur.
