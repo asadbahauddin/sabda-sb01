@@ -299,3 +299,11 @@ Catatan: Pi juga dipantau beberapa hari ke depan. Kalau masih mati sendiri tanpa
   - Transkripsi: 3,46–3,73 s, **RTF 0,31–0,34**; teks persis sama dengan aslinya.
   - Tegangan terendah 5,080 V, throttled 0x0, suhu 35,6 °C.
 - Belum: uji bahasa Indonesia dan uji dari mic USB (ditunda sesuai permintaan).
+
+## 2026-12-25 — WiFi UTM-LabEksak ditambahkan (hotspot tetap ada)
+- Penyebab Pi "hilang" saat uji suara: hotspot HP putus (Pi tidak reboot, uptime 8 jam, 0 under-voltage). Pengaman tegangan mencatat terendah 5,080 V selama ±6 jam.
+- File baru `/etc/netplan/60-sabda-labeksak.yaml` (600, root): `wlan0.access-points."UTM-LabEksak": {}` (jaringan terbuka). `50-cloud-init.yaml` (hotspot "asad") tidak diubah; netplan menggabungkan keduanya.
+- Langkah aman: `netplan generate` → timer pemulihan 5 menit (`systemd-run --unit=sabda-netplan-revert`, hapus file + `netplan apply`) → `netplan apply`.
+- Uji paksa ke lab: `wpa_cli select_network 0` + timer `enable_network all` 90 s. Hasil: SSID UTM-LabEksak 5785 MHz, −49 dBm, IP 172.16.8.70/21, gw 172.16.8.1, generate_204 → 204 (tanpa captive portal), Tailscale & web `sabda:8080` HTTP 200. Timer pemulihan lalu dihentikan.
+- Kedua jaringan aktif di wpa_supplicant; Pi memakai yang tersedia.
+- Catatan keamanan: jaringan terbuka + password lemah → disarankan ufw membatasi SSH/web hanya lewat Tailscale (menunggu persetujuan).
