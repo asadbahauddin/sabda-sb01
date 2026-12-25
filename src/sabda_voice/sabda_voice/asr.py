@@ -39,7 +39,12 @@ class ASR:
         return teks, time.time() - t
 
     def pemanasan(self):
-        self.transkripsi(np.zeros(SR, dtype=np.float32))
+        """Jalankan model sekali. Tanpa prompt & dengan batas token: audio hening + prompt membuat
+        Whisper "mengarang" teks sampai batas token (pemanasan sempat makan ~100 s)."""
+        segmen, _ = self.model.transcribe(np.zeros(SR, dtype=np.float32), language=self.bahasa,
+                                          beam_size=1, max_new_tokens=4, vad_filter=False,
+                                          condition_on_previous_text=False)
+        list(segmen)
 
 
 def baca_file(path: str) -> np.ndarray:

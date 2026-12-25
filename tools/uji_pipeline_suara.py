@@ -88,6 +88,9 @@ def main():
         for m in res:
             print(f"{nama:<18} {m.status:<19} {m.intent or '-':<14} {m.tujuan or '-':<13} "
                   f"{m.durasi_audio_s:5.1f} {m.latency_asr_ms:6d} {m.latency_nlu_ms:6d} {dt:6.1f}  {m.transcript!r}")
+    t = time.time()
+    while time.time() - t < 2.0:  # tunggu /voice_busy=false terakhir datang
+        rclpy.spin_once(node, timeout_sec=0.1)
     naik = sum(1 for _, v in node.busy if v)
     print(f"/voice_busy: {naik} kali true, nilai terakhir = {node.busy[-1][1] if node.busy else '?'}")
     node.destroy_node()
