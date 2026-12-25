@@ -19,7 +19,11 @@ class ASR:
     def __init__(self, model: str = "base", threads: int = 4, bahasa: str = "id",
                  beam: int = 1, prompt: str = PROMPT_AWAL):
         self.bahasa, self.beam, self.prompt = bahasa, beam, prompt
-        self.model = WhisperModel(model, device="cpu", compute_type="int8", cpu_threads=threads)
+        try:  # pakai cache lokal dulu: tanpa ini faster-whisper mengecek HuggingFace dan bisa lambat ~100 s
+            self.model = WhisperModel(model, device="cpu", compute_type="int8", cpu_threads=threads,
+                                      local_files_only=True)
+        except Exception:  # noqa: BLE001 - belum ada di cache: unduh
+            self.model = WhisperModel(model, device="cpu", compute_type="int8", cpu_threads=threads)
         self.vad_opsi = VadOptions(min_silence_duration_ms=300, speech_pad_ms=0)
 
     def vad(self, audio: np.ndarray) -> list:
