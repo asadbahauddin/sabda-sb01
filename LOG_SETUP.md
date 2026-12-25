@@ -328,3 +328,11 @@ Catatan: Pi juga dipantau beberapa hari ke depan. Kalau masih mati sendiri tanpa
 - Jalur UART Pi→STM32 putus (STM32: rx_frames 0, crc 0; Pi mengirim normal) dan bus I2C Pi tidak stabil (EAGAIN acak di 0x40/0x41/0x70) → dugaan GND/catu daya PCB. ST-LINK lewat hub USB di Pi gagal enumerasi (error -71); di laptop terdeteksi normal.
 - Alat baru `tools/uji_bts_swd.py`: STM32CubeProgrammer CLI, CPU di-halt, PA8/PA11/PB14/PB15/PC8 dijadikan GPIO output lewat baca-ubah-tulis MODER/ODR (BSRR tidak bisa: CLI memverifikasi tulisan, BSRR terbaca 0). Selalu diakhiri semua LOW + reset.
 - Dijalankan 3 siklus (motor dilepas): EN HIGH, RPWM HIGH 5 s → LOW 1 s → LPWM HIGH 5 s → LOW 1 s. Level IDR terbaca sesuai di setiap langkah; akhir semua 0, STM32 di-reset.
+
+## 2026-12-25 — Web: kalibrasi roda & gerak terukur
+- UART Pi↔STM32 pulih sendiri setelah sambungan diperiksa user (186 frame/8 s, tidak FAILSAFE). Motor sudah bisa digerakkan dari web; kecepatan kiri/kanan berbeda pada PWM sama.
+- Modul baru `src/sabda_web/sabda_web/gerak.py` (logika murni) + uji `test/test_gerak.py` (15 lulus, motor simulasi beda kecepatan 36 %): error akhir ±0,4°, selisih kiri-kanan saat jalan 72° → 17° dengan sinkron.
+- Konvensi: CW/CCW dilihat dari luar robot; maju = kiri CCW, kanan CW; belok = putar di tempat.
+- Kalibrasi disimpan di Pi `~/.config/sabda/kalibrasi.json`: CPR (tick/putaran, diukur dengan garis di roda), tanda motor & encoder per roda (dari "Cek arah": pulsa 15 % 0,6 s + jawaban user maju/mundur).
+- Gerak terukur (25 Hz di server web, encoder 50 Hz): naik 0,5 s, melambat 0,25 putaran sebelum target, berhenti per roda, sinkron P (kp 4) pada selisih kemajuan kiri-kanan. Pengaman: duty ≤ motor_max_pm (30 %), batas waktu 10 s + 20 s/putaran, berhenti bila encoder basi > 0,3 s, E-STOP, STOP, atau browser putus.
+- Hasil tiap gerak dicatat ke `~/.local/share/sabda/gerak_terukur.csv` (data skripsi).
