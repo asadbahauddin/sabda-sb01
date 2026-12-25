@@ -46,6 +46,64 @@ function drawTemp() {
 }
 window.addEventListener('resize', drawTemp);
 
+// --------------------------------------------------------------- aki
+const BATT_HIST_S = 600;
+const battHist = [];
+let lastBattT = 0;
+function drawBatt(b) {
+  const c = $('batt-chart'); if (!c.offsetWidth) return;
+  const dpr = window.devicePixelRatio || 1, w = c.offsetWidth, h = 90;
+  c.width = w * dpr; c.height = h * dpr;
+  const g = c.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, w, h);
+  const css = getComputedStyle(document.documentElement);
+  const lo = 22.5, hi = 26.5, y = (v) => h - ((Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo)) * h;
+  [[b.crit_v, '--bad'], [b.warn_v, '--warn']].forEach(([v, col]) => {
+    g.strokeStyle = css.getPropertyValue(col); g.lineWidth = 1; g.setLineDash([4, 4]);
+    g.beginPath(); g.moveTo(0, y(v)); g.lineTo(w, y(v)); g.stroke(); g.setLineDash([]);
+    g.fillStyle = css.getPropertyValue(col); g.font = '10px system-ui'; g.fillText(v + ' V', 2, y(v) - 2); });
+  if (battHist.length < 2) return;
+  const now = battHist[battHist.length - 1][0];
+  g.lineWidth = 2; g.strokeStyle = css.getPropertyValue('--accent'); g.beginPath();
+  battHist.forEach(([t, v], i) => { const x = w - ((now - t) / BATT_HIST_S) * w;
+    i ? g.lineTo(x, y(v)) : g.moveTo(x, y(v)); });
+  g.stroke();
+}
+let lastBatt = null;
+window.addEventListener('resize', () => lastBatt && drawBatt(lastBatt));
+
+const BATT_STATE = { ok: ['normal', 'ok', 't-ok'], rendah: ['rendah — charge', 'warn', 't-warn'],
+  kritis: ['kritis', 'bad', 't-bad'], tidak_valid: ['bacaan tidak valid', 'bad', ''],
+  tidak_ada_data: ['tidak ada data', 'bad', ''] };
+function renderBattery(t, b) {
+  if (!b) return;
+  lastBatt = b;
+  const [label, cls, tcls] = BATT_STATE[b.state] || [b.state, '', ''];
+  pill($('batt-state'), label, cls);
+  $('batt-v').textContent = b.avg_v === null ? '–' : fmt(b.avg_v, 2);
+  $('batt-v').className = tcls;
+  $('batt-pct').textContent = b.pct === null || b.avg_v === null ? '' : `≈ ${Math.round(b.pct * 100)} %`;
+  $('batt-warn').textContent = fmt(b.warn_v, 1); $('batt-crit').textContent = fmt(b.crit_v, 1);
+  $('batt-now').textContent = b.v === null ? '–' : fmt(b.v, 2) + ' V';
+  $('batt-min').textContent = b.min10_v === null ? '–' : fmt(b.min10_v, 2) + ' V';
+  $('batt-auto').textContent = !b.auto_shutdown ? 'nonaktif'
+    : b.shutdown_triggered ? 'DIPICU — Pi sedang dimatikan'
+    : b.shutdown_in_s !== null ? `Pi mati dalam ${b.shutdown_in_s} s` : `aktif (< ${fmt(b.crit_v, 1)} V selama 30 s)`;
+  $('batt-raw').textContent = b.info || '–';
+  if (b.avg_v !== null && t - lastBattT >= 2) { lastBattT = t; battHist.push([t, b.avg_v]);
+    while (battHist.length && t - battHist[0][0] > BATT_HIST_S) battHist.shift(); }
+  drawBatt(b);
+  const ban = $('batt-banner');
+  if (b.state === 'kritis') {
+    ban.hidden = false; ban.className = 'banner';
+    ban.textContent = b.shutdown_triggered ? `Aki kritis (${fmt(b.avg_v, 2)} V): Pi sedang dimatikan.`
+      : `Aki kritis ${fmt(b.avg_v, 2)} V — segera charge. ` +
+        (b.shutdown_in_s !== null ? `Pi dimatikan otomatis dalam ${b.shutdown_in_s} s.` : '');
+  } else if (b.state === 'rendah') {
+    ban.hidden = false; ban.className = 'banner warn';
+    ban.textContent = `Aki rendah ${fmt(b.avg_v, 2)} V — waktunya charge (robot OFF saat charge).`;
+  } else ban.hidden = true;
+}
+
 // --------------------------------------------------------- ultrasonic UI
 function buildUs(names) {
   const box = $('us-list'); box.innerHTML = '';
@@ -128,6 +186,7 @@ function render(s) {
   if (s.gerak) renderGerak(s.gerak);
   renderServo(s.servo);
   renderSpeaker(s.speaker);
+  renderBattery(s.t, s.battery);
 }
 
 // ----------------------------------------------------------- websocket

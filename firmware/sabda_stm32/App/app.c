@@ -5,6 +5,7 @@
 #include "encoder.h"
 #include "bno055.h"
 #include "ultrasonic.h"
+#include "battery.h"
 #include <stdio.h>
 
 static uint32_t last_rx_ms;        /* frame valid terakhir */
@@ -114,6 +115,14 @@ static void send_ultrasonic(void)
     link_send(MSG_ULTRASONIC, p, sizeof p);
 }
 
+static void send_battery(void)
+{
+    uint8_t p[4];
+    put_u16(&p[0], battery_pin_mv());
+    put_u16(&p[2], battery_vdda_mv());
+    link_send(MSG_BATTERY, p, sizeof p);
+}
+
 static void send_status(uint32_t now)
 {
     const proto_parser_t *st = link_stats();
@@ -151,6 +160,7 @@ void app_init(void)
     link_init();
     bno055_init();
     ultrasonic_init();
+    battery_init();
     printf("\r\nSABDA STM32 fw tahap 2 | clock %s %lu Hz\r\n",
            board_clock_hse ? "HSE" : "HSI (cadangan)", (unsigned long)HAL_RCC_GetSysClockFreq());
     /* Diagnostik sekali saat boot (motor masih mati): siapa saja di I2C2? */
@@ -182,6 +192,7 @@ void app_loop(void)
 
         if (bno055_update(now)) send_imu();          /* 50 Hz bila sensor ok */
         ultrasonic_update(now);
+        if (battery_update(now, BATTERY_PERIOD_MS)) send_battery();
 
         if (now - t_enc >= ENCODER_PERIOD_MS)  { t_enc = now;    send_encoder(now); }
         if (now - t_status >= STATUS_PERIOD_MS) { t_status = now; send_status(now); }
@@ -208,6 +219,8 @@ void app_loop(void)
             printf("  US mm: %u %u %u %u %u (valid 0x%02X)\r\n",
                    ultrasonic_mm(0), ultrasonic_mm(1), ultrasonic_mm(2), ultrasonic_mm(3), ultrasonic_mm(4),
                    ultrasonic_valid_mask());
+            printf("  BATT PA4=%u mV VDDA=%u mV (~%u mV aki @1/11)\r\n",
+                   battery_pin_mv(), battery_vdda_mv(), battery_pin_mv() * 11u);
         }
         update_led(now);
     }

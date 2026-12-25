@@ -38,6 +38,7 @@ enum {
     MSG_ULTRASONIC = 0x83, /* uint16 mm[5] (US1..US5, 0 = tidak valid), uint8 valid_mask */
     MSG_IMU     = 0x84, /* int16 acc[3], gyr[3], mag[3], eul[3] (heading,roll,pitch), quat[4] (w,x,y,z),
                            int8 temp_c, uint8 calib -- nilai mentah BNO055 (lihat bno055.h) */
+    MSG_BATTERY = 0x85, /* uint16 pin_mv (PA4, rata-rata), uint16 vdda_mv -- rasio pembagi dihitung di Pi */
     MSG_ACK     = 0x8F, /* uint8 msg_id, uint8 seq, uint8 result */
 };
 

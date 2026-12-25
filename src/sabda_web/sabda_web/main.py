@@ -21,6 +21,7 @@ from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 
 from sabda_web.audio import STEP_PCT, Speaker
+from sabda_web.battery_guard import BatteryGuard
 from sabda_web.gerak import GERAK, GerakTerukur, Kalibrasi, Opsi, tanda_dari_uji
 from sabda_web.ros_gateway import RosGateway
 from sabda_web.servo import CHANNELS, ServoPCA9685
@@ -51,6 +52,7 @@ AUDIO_PATH = Path.home() / '.config' / 'sabda' / 'audio.json'
 LOG_GERAK = Path.home() / '.local' / 'share' / 'sabda' / 'gerak_terukur.csv'
 GERAK_HZ = 25.0
 CEK_ARAH_PM, CEK_ARAH_S = 150, 0.6       # pulsa "Cek arah"
+BATT_BASI_S = 2.0                        # data aki lebih tua dari ini -> dianggap tidak ada
 ENC_BASI_S = 0.3                         # encoder lebih tua dari ini -> gerak terukur dibatalkan
 
 
@@ -65,7 +67,7 @@ def load_password() -> str:
 
 
 def create_app(gw: RosGateway, password: str, servo: ServoPCA9685, motor_max_pm: int,
-               speaker: Speaker) -> FastAPI:
+               speaker: Speaker, guard: BatteryGuard) -> FastAPI:
     app = FastAPI(title='SABDA web', docs_url=None, redoc_url=None, openapi_url=None)
     sessions: dict = {}
     sysmon = SysMon()
@@ -140,6 +142,33 @@ def create_app(gw: RosGateway, password: str, servo: ServoPCA9685, motor_max_pm:
         asyncio.get_running_loop().call_later(POWER_DELAY_S, threading.Thread(target=run, daemon=True).start)
         return JSONResponse({'ok': True, 'action': action})
 
+    # ------------------------------------------------- penjaga aki (shutdown otomatis)
+    batt = {'pct': None, 'info': ''}
+
+    async def battery_loop():
+        log = gw.get_logger()
+        while True:
+            await asyncio.sleep(1.0)
+            data, age = gw.battery()
+            fresh = data is not None and age < BATT_BASI_S
+            batt.update(pct=data['pct'] if fresh else None, info=data['info'] if fresh else '')
+            now = time.monotonic()
+            guard.feed(now, data['v'] if fresh else None)
+            if guard.should_shutdown(now):
+                log.error(f'Aki kritis: rata-rata {guard.avg:.2f} V < {guard.crit_v} V selama '
+                          f'{guard.hold_s:.0f} s -> Pi dimatikan')
+                gw.estop()
+                if not await asyncio.to_thread(power_allowed, 'shutdown'):
+                    log.error('Shutdown otomatis gagal: izin polkit tidak ada')
+                    continue
+                r = await asyncio.to_thread(subprocess.run, POWER_CMD['shutdown'],
+                                            capture_output=True, text=True)
+                if r.returncode != 0:
+                    log.error(f'Shutdown otomatis gagal: {r.stderr.strip()}')
+
+    def snapshot_battery():
+        return {**guard.snapshot(time.monotonic()), **batt}
+
     # ----------------------------------------------------- uji motor (deadman)
     motor = {'owner': None, 'last': 0.0, 'moving': False}
 
@@ -158,6 +187,7 @@ def create_app(gw: RosGateway, password: str, servo: ServoPCA9685, motor_max_pm:
     async def start_deadman():
         asyncio.create_task(deadman())
         asyncio.create_task(gerak_loop())
+        asyncio.create_task(battery_loop())
 
     def clamp_pm(v):
         return max(-motor_max_pm, min(motor_max_pm, int(float(v))))
@@ -444,7 +474,7 @@ def create_app(gw: RosGateway, password: str, servo: ServoPCA9685, motor_max_pm:
                             'servo': servo.snapshot(), 'speaker': speaker.snapshot(),
                             'motor': {'max_pm': motor_max_pm, 'mine': motor['owner'] == me,
                                       'moving': motor['moving']},
-                            'gerak': snapshot_gerak()})
+                            'gerak': snapshot_gerak(), 'battery': snapshot_battery()})
                 await asyncio.sleep(1.0 / PUSH_HZ)
 
         task = asyncio.create_task(pusher())
@@ -480,13 +510,18 @@ def main():
     host = gw.declare_parameter('host', '0.0.0.0').value
     port = gw.declare_parameter('port', 8080).value
     motor_max_pm = int(gw.declare_parameter('motor_max_pm', 300).value)
+    guard = BatteryGuard(
+        warn_v=float(gw.declare_parameter('batt_warn_v', 24.4).value),
+        crit_v=float(gw.declare_parameter('batt_crit_v', 23.5).value),
+        hold_s=float(gw.declare_parameter('batt_hold_s', 30.0).value),
+        auto_shutdown=bool(gw.declare_parameter('batt_auto_shutdown', True).value))
     servo = ServoPCA9685(bus=int(gw.declare_parameter('servo_i2c_bus', 1).value),
                          addr=int(gw.declare_parameter('servo_i2c_addr', 0x40).value))
     spin = threading.Thread(target=rclpy.spin, args=(gw,), daemon=True)
     spin.start()
     gw.get_logger().info(f'Web SABDA di http://{host}:{port}')
     try:
-        uvicorn.run(create_app(gw, password, servo, motor_max_pm, Speaker(AUDIO_PATH)),
+        uvicorn.run(create_app(gw, password, servo, motor_max_pm, Speaker(AUDIO_PATH), guard),
                     host=host, port=port, log_level='warning')
     finally:
         # Urutan penting: hentikan spin dulu, baru hancurkan node. Kalau terbalik proses

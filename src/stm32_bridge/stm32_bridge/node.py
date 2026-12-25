@@ -8,6 +8,7 @@ Publish:
   /ultrasonic/<nama>   sensor_msgs/Range          5 sensor, nama dari parameter ultrasonic_names
   /encoder/ticks       std_msgs/Int32MultiArray   [kiri, kanan]
   /stm32/status        diagnostic_msgs/DiagnosticStatus (flag, CRC error, kalibrasi BNO055, umur data)
+  /battery             sensor_msgs/BatteryState   tegangan aki = pin_PA4 x batt_ratio + batt_offset_v (5 Hz)
 
 Subscribe:
   /estop               std_msgs/Bool (transient local)  True -> ESTOP, False -> ESTOP_RESET
@@ -28,7 +29,7 @@ from diagnostic_msgs.msg import DiagnosticStatus, KeyValue
 from geometry_msgs.msg import Vector3Stamped
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
-from sensor_msgs.msg import Imu, MagneticField, Range, Temperature
+from sensor_msgs.msg import BatteryState, Imu, MagneticField, Range, Temperature
 from rclpy.qos import DurabilityPolicy, QoSProfile
 from std_msgs.msg import Bool, Empty, Int32MultiArray
 
@@ -48,6 +49,12 @@ class Stm32Bridge(Node):
         self.imu_frame = self.declare_parameter('imu_frame', 'imu_link').value
         self.max_duty = int(self.declare_parameter('max_duty_pm', 300).value)
         self.cmd_ms = int(self.declare_parameter('motor_cmd_ms', 300).value)
+        # Pembagi PA4 (PCB D10) nominal 1/11; terukur 1/12,1 (aki 25,4 V -> PA4 2,10 V, 2026-12-26).
+        # Kalibrasi ulang setelah kabel dirapikan: ratio = V_aki_multimeter / V_pin.
+        self.batt_ratio = float(self.declare_parameter('batt_ratio', 12.1).value)
+        self.batt_offset = float(self.declare_parameter('batt_offset_v', 0.0).value)
+        self.batt_empty_v = float(self.declare_parameter('batt_empty_v', 23.0).value)   # LVD cut-off
+        self.batt_full_v = float(self.declare_parameter('batt_full_v', 25.4).value)     # istirahat penuh
 
         q = qos_profile_sensor_data
         self.pub_imu = self.create_publisher(Imu, 'imu/data', q)
@@ -57,6 +64,7 @@ class Stm32Bridge(Node):
         self.pub_us = [self.create_publisher(Range, f'ultrasonic/{n}', q) for n in self.names]
         self.pub_enc = self.create_publisher(Int32MultiArray, 'encoder/ticks', 10)
         self.pub_status = self.create_publisher(DiagnosticStatus, 'stm32/status', 10)
+        self.pub_batt = self.create_publisher(BatteryState, 'battery', 10)
 
         self.ser = None
         self.seq = 0
@@ -165,6 +173,8 @@ class Stm32Bridge(Node):
             self.pub_enc.publish(Int32MultiArray(data=[d['left'], d['right']]))
         elif t == 'STATUS':
             self.publish_status(d)
+        elif t == 'BATTERY':
+            self.publish_battery(d, now)
         elif t == 'ACK':
             if d['result'] != 'OK':
                 self.get_logger().warn(f"STM32 ACK 0x{d['for']:02X}: {d['result']}", throttle_duration_sec=2.0)
@@ -201,6 +211,22 @@ class Stm32Bridge(Node):
         tp.header = m.header
         tp.temperature = float(d['temp_c'])
         self.pub_temp.publish(tp)
+
+    def publish_battery(self, d, now):
+        v = d['pin_mv'] / 1000.0 * self.batt_ratio + self.batt_offset
+        b = BatteryState()
+        b.header.stamp = now
+        b.header.frame_id = 'base_link'
+        b.voltage = v
+        b.temperature = b.current = b.charge = b.capacity = math.nan
+        b.design_capacity = 12.0                       # 2x VRLA 12 Ah seri
+        span = self.batt_full_v - self.batt_empty_v
+        b.percentage = max(0.0, min(1.0, (v - self.batt_empty_v) / span)) if span > 0 else math.nan
+        b.power_supply_status = BatteryState.POWER_SUPPLY_STATUS_DISCHARGING
+        b.power_supply_technology = BatteryState.POWER_SUPPLY_TECHNOLOGY_UNKNOWN   # lead-acid tak ada konstanta
+        b.present = d['pin_mv'] > 100
+        b.location = f"PA4 {d['pin_mv']} mV, VDDA {d['vdda_mv']} mV, ratio {self.batt_ratio:g}"
+        self.pub_batt.publish(b)
 
     def publish_status(self, d):
         s = DiagnosticStatus()

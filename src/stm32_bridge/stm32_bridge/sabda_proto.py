@@ -24,6 +24,7 @@ STATUS = 0x81
 ENCODER = 0x82
 ULTRASONIC = 0x83
 IMU = 0x84
+BATTERY = 0x85
 ACK = 0x8F
 
 ACK_RESULT = {0: "OK", 1: "DITOLAK", 2: "PESAN TIDAK DIKENAL", 3: "PANJANG SALAH"}
@@ -136,6 +137,9 @@ def decode(frame: Frame) -> dict:
                 "quat_wxyz": [q / 16384.0 for q in quat],     # 2^14 LSB = 1
                 "temp_c": v[16],
                 "calib": {"sys": cal >> 6 & 3, "gyr": cal >> 4 & 3, "acc": cal >> 2 & 3, "mag": cal & 3}}
+    if frame.msg_id == BATTERY and len(p) == 4:
+        pin_mv, vdda_mv = struct.unpack("<HH", p)
+        return {"type": "BATTERY", "pin_mv": pin_mv, "vdda_mv": vdda_mv}
     if frame.msg_id == ACK and len(p) == 3:
         msg_id, seq, result = struct.unpack("<BBB", p)
         return {"type": "ACK", "for": msg_id, "seq": seq,

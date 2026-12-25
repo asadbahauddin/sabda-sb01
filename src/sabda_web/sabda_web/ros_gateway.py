@@ -7,7 +7,7 @@ from diagnostic_msgs.msg import DiagnosticStatus
 from geometry_msgs.msg import Vector3Stamped
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
-from sensor_msgs.msg import Imu, MagneticField, Range, Temperature
+from sensor_msgs.msg import BatteryState, Imu, MagneticField, Range, Temperature
 from rclpy.qos import DurabilityPolicy, QoSProfile
 from std_msgs.msg import Bool, Empty, Int32MultiArray
 
@@ -36,6 +36,7 @@ class RosGateway(Node):
             self.create_subscription(Range, f'ultrasonic/{n}', lambda m, n=n: self._us(n, m), q)
         self.create_subscription(Int32MultiArray, 'encoder/ticks', self._enc, 10)
         self.create_subscription(DiagnosticStatus, 'stm32/status', self._status, 10)
+        self.create_subscription(BatteryState, 'battery', self._battery, 10)
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self._pub_estop = self.create_publisher(Bool, 'estop', latched)
         self._pub_pwm = self.create_publisher(Int32MultiArray, 'motor/pwm', 10)
@@ -91,6 +92,15 @@ class RosGateway(Node):
 
     def _enc(self, m):
         self._put('encoder', list(m.data))
+
+    def _battery(self, m):
+        self._put('battery', {'v': _f(m.voltage), 'pct': _f(m.percentage), 'info': m.location})
+
+    def battery(self):
+        """(data, umur_s) pembacaan aki terakhir, atau (None, None)."""
+        with self._lock:
+            item = self._d.get('battery')
+        return (None, None) if item is None else (item[1], time.monotonic() - item[0])
 
     def _status(self, m):
         self._put('stm32', {'level': LEVELS.get(int.from_bytes(m.level, 'little')

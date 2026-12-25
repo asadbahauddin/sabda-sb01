@@ -84,5 +84,12 @@ class TestParser(unittest.TestCase):
         self.assertEqual(d["temp_c"], 31)
         self.assertEqual(d["calib"], {"sys": 3, "gyr": 2, "acc": 1, "mag": 0})
 
+    def test_battery(self):
+        d = sp.decode(sp.Frame(sp.BATTERY, 0, struct.pack("<HH", 2100, 3301)))
+        self.assertEqual(d, {"type": "BATTERY", "pin_mv": 2100, "vdda_mv": 3301})
+
+    def test_battery_panjang_salah(self):
+        self.assertEqual(sp.decode(sp.Frame(sp.BATTERY, 0, b"\x01\x02"))["type"], "0x85")
+
 if __name__ == "__main__":
     unittest.main()

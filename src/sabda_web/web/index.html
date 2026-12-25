@@ -22,6 +22,7 @@
 </header>
 
 <main>
+<div id="batt-banner" class="banner" hidden></div>
 <!-- ============================ DASHBOARD ============================ -->
 <section id="tab-dash" class="tab active">
   <div class="grid">
@@ -45,6 +46,19 @@
         <button class="btn danger" data-power="shutdown">Matikan Pi</button>
       </div>
       <p id="power-msg" class="small muted"></p>
+    </div>
+    <div class="card">
+      <h2>Aki 24 V <span id="batt-state" class="pill">–</span></h2>
+      <div class="big"><span id="batt-v">–</span><small> V</small> <small id="batt-pct"></small></div>
+      <canvas id="batt-chart" height="90" aria-label="Grafik tegangan aki 10 menit"></canvas>
+      <p class="muted small">Rata-rata 10 s · hijau ≥ <span id="batt-warn">24,4</span> V · kuning di bawahnya ·
+        merah &lt; <span id="batt-crit">23,5</span> V (LVD memutus di 23 V)</p>
+      <table class="kv">
+        <tr><th>Sesaat</th><td id="batt-now">–</td></tr>
+        <tr><th>Terendah 10 menit</th><td id="batt-min">–</td></tr>
+        <tr><th>Shutdown otomatis</th><td id="batt-auto">–</td></tr>
+        <tr><th>Mentah</th><td id="batt-raw" class="small">–</td></tr>
+      </table>
     </div>
     <div class="card">
       <h2>STM32</h2>
