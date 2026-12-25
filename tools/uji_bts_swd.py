@@ -6,7 +6,7 @@ Urutan per siklus (EN HIGH terus):  RPWM 5 s -> semua LOW 1 s -> LPWM 5 s -> sem
 Selesai (atau gagal / Ctrl+C): semua LOW, EN LOW, STM32 di-reset sehingga firmware jalan lagi.
 
 PERINGATAN: dengan motor tersambung, ini memutar motor duty 100 % (24 V). Lepas motor atau angkat roda.
-Pemakaian:  python tools/uji_bts_swd.py [--siklus 3] [--tahan 5] [--jeda 1]
+Pemakaian:  python tools/uji_bts_swd.py [--siklus 3] [--tahan 5] [--jeda 1] | [--semua-high 60]
 """
 import argparse
 import re
@@ -76,6 +76,8 @@ def main():
     ap.add_argument("--siklus", type=int, default=3)
     ap.add_argument("--tahan", type=float, default=5.0)
     ap.add_argument("--jeda", type=float, default=1.0)
+    ap.add_argument("--semua-high", type=float, default=0, metavar="DETIK",
+                    help="tahan RPWM, LPWM & EN semua HIGH selama DETIK (untuk mengukur), tanpa siklus")
     a = ap.parse_args()
 
     try:
@@ -89,6 +91,14 @@ def main():
             tulis((GPIO[port] + MODER, m))
         atur("C", high=(8,))  # EN HIGH
         print(f"Mulai: EN HIGH. {level()}", flush=True)
+        if a.semua_high > 0:
+            pwm(True, True)
+            print(f"{time.strftime('%H:%M:%S')}  SEMUA HIGH {a.semua_high:.0f} s   {level()}", flush=True)
+            t_akhir = time.time() + a.semua_high
+            while time.time() < t_akhir:
+                time.sleep(min(10, max(0, t_akhir - time.time())))
+                print(f"{time.strftime('%H:%M:%S')}  sisa {max(0, t_akhir - time.time()):3.0f} s   {level()}", flush=True)
+            return
         for s in range(1, a.siklus + 1):
             print(f"--- siklus {s}/{a.siklus}")
             langkah("RPWM HIGH (LPWM LOW)", True, False, a.tahan)
