@@ -368,3 +368,10 @@ Catatan: Pi juga dipantau beberapa hari ke depan. Kalau masih mati sendiri tanpa
 - Dugaan: 400 kHz + timeout 3 ms terlalu ketat untuk kabel jumper/pull-up modul (BNO055 memakai clock stretching). Di Pi (100 kHz) BNO055 lancar.
 - Perubahan `firmware/sabda_stm32/App/bno055.c`: `ClockSpeed` 400000 → 100000, `I2C_TIMEOUT_MS` 3 → 10. Build OK (text 22336 B), flash lewat ST-LINK di laptop (CubeProgrammer, verified).
 - Hasil: log boot `IMU@0x29 head=15.1 roll=0 pitch=0 ... acc≈(2,-7,955) cm/s² calib S0 G3 A3 M3 T=24C err=0`; `/stm32/status` imu_ok=true.
+
+## 2026-12-25 — Speaker: PCM5102 (I2S) aktif + volume perangkat lunak
+- Disetujui user. `sudo cp /boot/firmware/config.txt /boot/firmware/config.txt.bak-audio`, lalu baris `dtoverlay=hifiberry-dac` ditambahkan di akhir `config.txt` (blok `[all]`). `apt install alsa-utils`. Reboot.
+- Hasil: kartu `card 0: sndrpihifiberry ... pcm5102a-hifi-0`. `throttled=0x0`.
+- `/etc/asound.conf` (salinan di `pi/etc/asound.conf`): default → plug → softvol "Master" (min -51 dB, max 0 dB, belum dikalibrasi) → plughw:sndrpihifiberry. PCM5102 tidak punya mixer hardware.
+- Volume awal Master 30% (-35,8 dB) sesuai permintaan user. Uji nada 440 Hz kiri lalu kanan (`speaker-test -s 1/-s 2`) berjalan tanpa error.
+- Berikutnya: kalibrasi batas volume maksimal speaker kecil (turunkan `max_dB` sesuai titik suara mulai pecah).
