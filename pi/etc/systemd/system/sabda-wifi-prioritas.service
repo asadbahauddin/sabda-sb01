@@ -1,0 +1,11 @@
+[Unit]
+Description=SABDA: prioritas WiFi (asad > UTM-LabEksak) di wpa_supplicant
+After=netplan-wpa-wlan0.service
+PartOf=netplan-wpa-wlan0.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/sabda-wifi-prioritas.sh
+
+[Install]
+WantedBy=netplan-wpa-wlan0.service
