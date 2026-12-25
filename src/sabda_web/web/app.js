@@ -127,6 +127,7 @@ function render(s) {
   renderMotor(s, v);
   if (s.gerak) renderGerak(s.gerak);
   renderServo(s.servo);
+  renderSpeaker(s.speaker);
 }
 
 // ----------------------------------------------------------- websocket
@@ -396,3 +397,38 @@ function renderPower(t, pw) {
   $('pi-v5min').innerHTML = `<span class="${v5Class(vmin)}">${vmin.toFixed(2)} V</span>`;
   $('pi-w').textContent = pw.rails_w === null ? '–' : pw.rails_w.toFixed(1) + ' W (tanpa perangkat USB)';
 }
+
+// ----------------------------------------------------------- speaker
+let spkVolDrag = false;
+function renderSpeaker(sp) {
+  if (!sp) return;
+  if (sp.error) pill($('spk-state'), 'galat', 'bad');
+  else if (sp.playing) pill($('spk-state'), 'memutar', 'ok');
+  else pill($('spk-state'), 'siap', '');
+  $('spk-msg').textContent = sp.error || (sp.playing ? 'Memutar: ' + sp.playing : '');
+  $('spk-msg').className = 'small ' + (sp.error ? 't-bad' : 'muted');
+  const vol = $('spk-vol');
+  vol.max = sp.kalibrasi ? 100 : sp.cap_pct;
+  if (!spkVolDrag) vol.value = sp.volume_pct;
+  $('spk-vol-val').textContent = spkVolDrag ? vol.value : sp.volume_pct;
+  $('spk-vol-db').textContent = `(${fmt(sp.volume_db)} dB)`;
+  $('spk-cap').textContent = sp.cap_pct;
+  $('spk-cap-db').textContent = `(${fmt(sp.cap_db)} dB)`;
+  $('spk-cap-note').textContent = sp.cap_dikalibrasi ? '· hasil kalibrasi' : '· sementara, belum dikalibrasi';
+  $('spk-kal-vol').textContent = sp.volume_pct;
+  if (sp.kalibrasi) pill($('spk-kal-state'), sp.volume_pct > sp.cap_pct ? 'di atas batas lama' : 'berjalan', 'warn');
+  else pill($('spk-kal-state'), sp.cap_dikalibrasi ? 'sudah' : 'belum', sp.cap_dikalibrasi ? 'ok' : '');
+}
+const spkVol = $('spk-vol');
+spkVol.addEventListener('input', () => { spkVolDrag = true; $('spk-vol-val').textContent = spkVol.value; });
+spkVol.addEventListener('change', () => { spkVolDrag = false; sendCmd({ cmd: 'spk_volume', pct: Number(spkVol.value) }); });
+$('spk-freq').addEventListener('change', () => { $('spk-freq-lain').hidden = $('spk-freq').value !== 'lain'; });
+$('spk-sine').addEventListener('click', () => {
+  const f = $('spk-freq').value === 'lain' ? Number($('spk-freq-lain').value) : Number($('spk-freq').value);
+  sendCmd({ cmd: 'spk_sine', freq: f, ch: $('spk-ch').value, dur: Number($('spk-dur').value) });
+});
+$('spk-stop').addEventListener('click', () => sendCmd({ cmd: 'spk_stop' }));
+$('spk-say').addEventListener('click', () => sendCmd({ cmd: 'spk_say', text: $('spk-text').value }));
+[['spk-kal-naik', 'naik'], ['spk-kal-turun', 'turun'], ['spk-kal-uji', 'uji'], ['spk-kal-aman', 'batas_aman'],
+ ['spk-kal-pecah', 'batas_pecah'], ['spk-kal-reset', 'reset']].forEach(([id, aksi]) =>
+  $(id).addEventListener('click', () => sendCmd({ cmd: 'spk_kal', aksi })));

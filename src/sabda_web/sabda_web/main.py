@@ -20,6 +20,7 @@ from ament_index_python.packages import get_package_share_directory
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 
+from sabda_web.audio import STEP_PCT, Speaker
 from sabda_web.gerak import GERAK, GerakTerukur, Kalibrasi, Opsi, tanda_dari_uji
 from sabda_web.ros_gateway import RosGateway
 from sabda_web.servo import CHANNELS, ServoPCA9685
@@ -46,6 +47,7 @@ POWER_DELAY_S = 1.5          # beri waktu jawaban HTTP sampai ke browser
 DEADMAN_S = 0.5              # uji motor: tanpa perintah baru selama ini -> motor 0
 CONTROL_HOLD_S = 1.0         # satu pengendali motor; perangkat lain ditolak selama ini
 KAL_PATH = Path.home() / '.config' / 'sabda' / 'kalibrasi.json'
+AUDIO_PATH = Path.home() / '.config' / 'sabda' / 'audio.json'
 LOG_GERAK = Path.home() / '.local' / 'share' / 'sabda' / 'gerak_terukur.csv'
 GERAK_HZ = 25.0
 CEK_ARAH_PM, CEK_ARAH_S = 150, 0.6       # pulsa "Cek arah"
@@ -62,7 +64,8 @@ def load_password() -> str:
     raise SystemExit(f'Password web belum diatur: buat {f} (chmod 600) atau set SABDA_WEB_PASSWORD')
 
 
-def create_app(gw: RosGateway, password: str, servo: ServoPCA9685, motor_max_pm: int) -> FastAPI:
+def create_app(gw: RosGateway, password: str, servo: ServoPCA9685, motor_max_pm: int,
+               speaker: Speaker) -> FastAPI:
     app = FastAPI(title='SABDA web', docs_url=None, redoc_url=None, openapi_url=None)
     sessions: dict = {}
     sysmon = SysMon()
@@ -265,6 +268,38 @@ def create_app(gw: RosGateway, password: str, servo: ServoPCA9685, motor_max_pm:
             return 'Encoder tidak berubah: cek kabel encoder (atau roda tidak berputar)'
         return None
 
+    def speaker_cmd(cmd, msg):
+        """Perintah speaker (jalan di thread). Kembalikan pemberitahuan atau None."""
+        log = gw.get_logger()
+        if cmd == 'spk_volume':
+            pct = speaker.set_volume(msg.get('pct', 0))
+            if pct < float(msg.get('pct', 0)):
+                return f'Volume dibatasi {pct}% (batas speaker)'
+        elif cmd == 'spk_sine':
+            speaker.play_sine(float(msg.get('freq', 440)), str(msg.get('ch', 'lr')), float(msg.get('dur', 2)))
+        elif cmd == 'spk_say':
+            speaker.say(str(msg.get('text', '')))
+        elif cmd == 'spk_kal':
+            aksi = msg.get('aksi')
+            if aksi == 'naik':
+                pct = speaker.kal_langkah(+1)
+                log.warn(f'Kalibrasi speaker: naik ke {pct}%')
+            elif aksi == 'turun':
+                speaker.kal_langkah(-1)
+            elif aksi == 'uji':
+                speaker.kal_uji()
+            elif aksi == 'batas_aman':
+                cap = speaker.kal_set_batas(speaker.cfg.volume_pct)
+                log.info(f'Batas volume speaker = {cap}% (aman)')
+            elif aksi == 'batas_pecah':
+                cap = speaker.kal_set_batas(max(STEP_PCT, speaker.cfg.volume_pct - STEP_PCT))
+                log.info(f'Batas volume speaker = {cap}% (satu langkah di bawah titik pecah)')
+            elif aksi == 'reset':
+                speaker.kal_reset()
+            else:
+                return 'Aksi kalibrasi tidak dikenal'
+        return None
+
     async def handle_cmd(me: int, msg: dict):
         """Perintah dari browser. Kembalikan teks pemberitahuan untuk browser, atau None."""
         cmd = msg.get('cmd')
@@ -371,6 +406,16 @@ def create_app(gw: RosGateway, password: str, servo: ServoPCA9685, motor_max_pm:
                 await asyncio.to_thread(servo.release)
             except OSError:
                 return servo.error
+        elif cmd == 'spk_stop':
+            await asyncio.to_thread(speaker.stop)
+        elif cmd in ('spk_volume', 'spk_sine', 'spk_say', 'spk_kal'):
+            try:
+                return await asyncio.to_thread(speaker_cmd, cmd, msg)
+            except (TypeError, ValueError) as e:
+                return str(e) or 'Nilai tidak valid'
+            except (OSError, RuntimeError, subprocess.SubprocessError) as e:
+                speaker.error = str(e)
+                return f'Speaker gagal: {e}'
         elif cmd == 'servo_pulse':
             lo, hi = int(msg.get('min', 500)), int(msg.get('max', 2500))
             if not 400 <= lo < hi <= 2600:
@@ -396,7 +441,7 @@ def create_app(gw: RosGateway, password: str, servo: ServoPCA9685, motor_max_pm:
         async def pusher():
             while True:
                 await send({'t': time.time(), 'pi': sysmon.read(), **gw.snapshot(),
-                            'servo': servo.snapshot(),
+                            'servo': servo.snapshot(), 'speaker': speaker.snapshot(),
                             'motor': {'max_pm': motor_max_pm, 'mine': motor['owner'] == me,
                                       'moving': motor['moving']},
                             'gerak': snapshot_gerak()})
@@ -441,7 +486,8 @@ def main():
     spin.start()
     gw.get_logger().info(f'Web SABDA di http://{host}:{port}')
     try:
-        uvicorn.run(create_app(gw, password, servo, motor_max_pm), host=host, port=port, log_level='warning')
+        uvicorn.run(create_app(gw, password, servo, motor_max_pm, Speaker(AUDIO_PATH)),
+                    host=host, port=port, log_level='warning')
     finally:
         # Urutan penting: hentikan spin dulu, baru hancurkan node. Kalau terbalik proses
         # abort ("terminate called") dan bisa meninggalkan shared memory DDS yang basi.
