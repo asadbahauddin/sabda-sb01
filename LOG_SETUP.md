@@ -382,3 +382,10 @@ Catatan: Pi juga dipantau beberapa hari ke depan. Kalau masih mati sendiri tanpa
 - Layanan `sabda-web`: `SupplementaryGroups` ditambah `audio` (`pi/etc/systemd/system/sabda-web.service`, dipasang ke `/etc/systemd/system/`, `daemon-reload`, restart).
 - Uji di Pi: 21 unit test lulus (6 speaker + 15 gerak). Lewat WebSocket: minta 80% → dibatasi 30%; sinus 2 s berjalan lalu selesai sendiri; ucapkan teks berjalan; STOP menghentikan sinus 10 s; tanpa error.
 - Belum: bunyi dari speaker belum dikonfirmasi user (cek pad XSMT PCM5102, daya XH-A232). Setelah kalibrasi, `max_dB` di `/etc/asound.conf` diturunkan sesuai batas (perlu persetujuan).
+
+## 2026-12-26 — Daya Pi dari stepdown & YDLIDAR X2 jalan
+- Pi kini diberi daya dari stepdown aki → 5 V 8 A. Awalnya EXT5V 4,82–4,89 V, undervoltage berulang (`throttled=0x50005`) dan adaptor CH340 gagal enumerasi (`error -71`). Setelah stepdown dinaikkan: EXT5V 5,13–5,19 V, hanya 1 catatan undervoltage saat boot.
+- Wiring LIDAR: VCC 5 V dari PCB, GND bersama (PCB + adaptor), TX LIDAR → RXD CH340, M_CTR tidak disambung; pin 5V adaptor tidak dipakai.
+- Data mentah 115200: 20 668 byte/3 s, 267 header paket `AA55`.
+- `ros2 launch sabda_bringup lidar.launch.py`: health good, Scan Frequency 10 Hz (konfig), Sample Rate 3 K; error "Fail to get baseplate device information" wajar (X2 tanpa jalur RX). `/scan` terukur **8,1 Hz**, 370 titik/scan (287 valid), jarak 0,87–11,84 m, sudut −180..180°, resolusi 0,98°.
+- Batas volume speaker sementara dinaikkan 30 → 100 % (`~/.config/sabda/audio.json`) untuk kalibrasi oleh user.
