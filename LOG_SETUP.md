@@ -348,3 +348,11 @@ Catatan: Pi juga dipantau beberapa hari ke depan. Kalau masih mati sendiri tanpa
 - Setelah sambungan diperbaiki user: scan I2C-1 menemukan 0x40 (PCA9685) dan 0x70 (alamat All-Call PCA9685, normal).
 - MODE1 = 0x11 (nilai default: SLEEP + ALLCALL). Uji 1000x baca register: 1000 sukses, 0 lost arbitration, `throttled=0x0`.
 - BNO055 (0x28/0x29) belum terpasang/terdeteksi.
+
+## 2026-12-25 — BNO055 hidup: penyebabnya pin PS0 (S0) mengambang
+- Sebelumnya BNO055 tidak menjawab di I2C maupun UART dan sempat dianggap rusak. Pin "I2C" (PS1) sudah ke GND, tetapi PS0 (S0) mengambang.
+- Setelah S0 dan S1 sama-sama ke GND (mode I2C biasa) dan modul dinyalakan ulang: scan I2C-1 Pi menemukan **0x29** (BNO055, ADR HIGH), 0x40 dan 0x70 (PCA9685).
+- BNO055 reg 0x00..0x03 = `A0 FB 32 0F` (CHIP_ID/ACC/MAG/GYR benar). 100x baca CHIP_ID: 100x 0xA0. 0 lost arbitration.
+- PCA9685 bersamaan di bus yang sama: MODE1 0x11, PRE_SCALE 0x1E (default).
+- Firmware STM32 (`App/bno055.c`) mendeteksi alamat 0x28/0x29 otomatis, jadi tidak perlu diubah saat BNO055 dipindah ke I2C2.
+- Pelajaran: PS0 dan PS1 hanya dibaca saat power-on/reset; keduanya wajib ke GND untuk I2C.
