@@ -316,3 +316,10 @@ Catatan: Pi juga dipantau beberapa hari ke depan. Kalau masih mati sendiri tanpa
 - apt: `espeak-ng`, `python3-pytest`. Uji unit: 11 lulus.
 - Perbaikan: pemanasan Whisper (1 s hening + prompt) membuat Whisper mengarang teks sampai batas token → siap 118 s; kini tanpa prompt + `max_new_tokens=4` → ASR siap 3,1 s, NLU siap 3,0 s. Model dimuat `local_files_only` dulu. Node menutup bersih (`ExternalShutdownException` ditangani).
 - Uji alur dengan audio espeak-ng (suara sintetis, bukan ukuran akurasi): 8/8 benar (6 perintah ber-kata panggil, 1 diabaikan karena tanpa kata panggil, 1 file berisi 2 kalimat terpotong jadi 2). ASR 2,4–2,7 s (Whisper selalu memproses jendela 30 s sehingga waktunya hampir tetap), NLU 2,5–3,9 s, total 5,1–6,7 s per perintah. Tegangan terendah 5,071 V, throttled 0x0, 33,4 °C. Hasil: `tools/data/hasil/2026-12-25_pipeline_suara_espeak.txt`.
+
+## 2026-12-25 — Prioritas WiFi: asad > UTM-LabEksak
+- Netplan 1.1.2 tidak punya kunci prioritas untuk WiFi (dicek di man netplan(5)); prioritas diset di wpa_supplicant.
+- `pi/usr/local/sbin/sabda-wifi-prioritas.sh` + `pi/etc/systemd/system/sabda-wifi-prioritas.service` (oneshot, `WantedBy`/`PartOf=netplan-wpa-wlan0.service`, jadi ikut jalan saat boot dan setiap `netplan apply`). Terpasang & enabled.
+- Hasil: id0 UTM-LabEksak prioritas 1, id1 asad prioritas 10.
+- Pindah sekarang ke asad: `select_network 1`, lalu `enable_network all` setelah 15 s (lab tetap aktif sebagai cadangan). Hasil: SSID asad, 10.252.251.89, internet 204, web via Tailscale 200.
+- Batasan: prioritas dipakai saat memilih jaringan (boot/putus); kalau sedang di lab lalu hotspot muncul, Pi tidak pindah otomatis.
