@@ -323,3 +323,8 @@ Catatan: Pi juga dipantau beberapa hari ke depan. Kalau masih mati sendiri tanpa
 - Hasil: id0 UTM-LabEksak prioritas 1, id1 asad prioritas 10.
 - Pindah sekarang ke asad: `select_network 1`, lalu `enable_network all` setelah 15 s (lab tetap aktif sebagai cadangan). Hasil: SSID asad, 10.252.251.89, internet 204, web via Tailscale 200.
 - Batasan: prioritas dipakai saat memilih jaringan (boot/putus); kalau sedang di lab lalu hotspot muncul, Pi tidak pindah otomatis.
+
+## 2026-12-25 — Uji pin BTS7960 lewat SWD (laptop)
+- Jalur UART Pi→STM32 putus (STM32: rx_frames 0, crc 0; Pi mengirim normal) dan bus I2C Pi tidak stabil (EAGAIN acak di 0x40/0x41/0x70) → dugaan GND/catu daya PCB. ST-LINK lewat hub USB di Pi gagal enumerasi (error -71); di laptop terdeteksi normal.
+- Alat baru `tools/uji_bts_swd.py`: STM32CubeProgrammer CLI, CPU di-halt, PA8/PA11/PB14/PB15/PC8 dijadikan GPIO output lewat baca-ubah-tulis MODER/ODR (BSRR tidak bisa: CLI memverifikasi tulisan, BSRR terbaca 0). Selalu diakhiri semua LOW + reset.
+- Dijalankan 3 siklus (motor dilepas): EN HIGH, RPWM HIGH 5 s → LOW 1 s → LPWM HIGH 5 s → LOW 1 s. Level IDR terbaca sesuai di setiap langkah; akhir semua 0, STM32 di-reset.
