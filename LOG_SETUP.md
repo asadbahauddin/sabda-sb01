@@ -362,3 +362,9 @@ Catatan: Pi juga dipantau beberapa hari ke depan. Kalau masih mati sendiri tanpa
 - Verifikasi Pi: I2C-1 hanya 0x40 + 0x70 (PCA9685, MODE1 0x11, PRE_SCALE 0x1E), tanpa 0x29 → bus Pi sudah terpisah dari BNO055. 1000x baca PCA9685: 1000 sukses, 0 lost arbitration.
 - Rail Pi: 3V3_SYS 3,31–3,36 V, ±90 mA (termasuk beban Pi sendiri), EXT5V 5,14 V, `throttled=0x0`.
 - Catatan: hasil scan sempat berganti-ganti selama perakitan (kosong + lost arbitration saat VCC PCA lepas tetapi SDA/SCL tersambung). Uji bocor V+→VCC modul PCA pengganti belum diukur.
+
+## 2026-12-25 — Firmware: I2C2 BNO055 diturunkan ke 100 kHz, timeout 10 ms
+- Gejala: BNO055 diberi daya 3V3 Nucleo dan disambung ke I2C2 (ATX/SDA→PC12, LRX/SCL→PB10). Scan boot menemukan 0x29, tetapi driver gagal menulis konfigurasi (err naik 5→10, `imu_ok=false`). Register I2C2/GPIO via SWD normal (AF open-drain, jalur idle HIGH, tanpa flag error).
+- Dugaan: 400 kHz + timeout 3 ms terlalu ketat untuk kabel jumper/pull-up modul (BNO055 memakai clock stretching). Di Pi (100 kHz) BNO055 lancar.
+- Perubahan `firmware/sabda_stm32/App/bno055.c`: `ClockSpeed` 400000 → 100000, `I2C_TIMEOUT_MS` 3 → 10. Build OK (text 22336 B), flash lewat ST-LINK di laptop (CubeProgrammer, verified).
+- Hasil: log boot `IMU@0x29 head=15.1 roll=0 pitch=0 ... acc≈(2,-7,955) cm/s² calib S0 G3 A3 M3 T=24C err=0`; `/stm32/status` imu_ok=true.

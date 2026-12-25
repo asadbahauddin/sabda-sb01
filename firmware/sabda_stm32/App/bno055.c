@@ -17,7 +17,7 @@
 
 #define READ_LEN        (REG_CALIB_STAT - REG_DATA_START + 1)   /* 46 byte */
 #define PERIOD_MS       20u                                      /* 50 Hz */
-#define I2C_TIMEOUT_MS  3u
+#define I2C_TIMEOUT_MS  10u
 
 typedef enum { ST_PROBE, ST_TO_CONFIG, ST_SETUP, ST_TO_NDOF, ST_RUN } state_t;
 
@@ -64,7 +64,7 @@ static void i2c_setup(void)
     g.Pin = GPIO_PIN_12; HAL_GPIO_Init(GPIOC, &g);
 
     hi2c2.Instance = I2C2;
-    hi2c2.Init.ClockSpeed = 400000;
+    hi2c2.Init.ClockSpeed = 100000;   /* 100 kHz: lebih tahan kabel jumper & pull-up lemah */
     hi2c2.Init.DutyCycle = I2C_DUTYCYCLE_2;
     hi2c2.Init.OwnAddress1 = 0;
     hi2c2.Init.AddressingMode = I2C_ADDRESSINGMODE_7BIT;
