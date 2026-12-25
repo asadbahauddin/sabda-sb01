@@ -343,3 +343,8 @@ Catatan: Pi juga dipantau beberapa hari ke depan. Kalau masih mati sendiri tanpa
 - Dugaan: modul pengganti ikut rusak bila dicolok ke konektor PCB yang dulu bocor 5 V. Langkah berikut (user): uji modul dengan jumper langsung ke header Pi tanpa PCB; ukur VCC/SDA/SCL konektor PCA di PCB tanpa modul.
 - UART Pi↔STM32 setelah reset: rx_ok naik, crc_err 0.
 - Pi dimatikan (systemctl poweroff).
+
+## 2026-12-25 — PCA9685 terdeteksi di I2C-1 Pi
+- Setelah sambungan diperbaiki user: scan I2C-1 menemukan 0x40 (PCA9685) dan 0x70 (alamat All-Call PCA9685, normal).
+- MODE1 = 0x11 (nilai default: SLEEP + ALLCALL). Uji 1000x baca register: 1000 sukses, 0 lost arbitration, `throttled=0x0`.
+- BNO055 (0x28/0x29) belum terpasang/terdeteksi.
