@@ -15,8 +15,8 @@ from launch_ros.actions import Node
 # V_aki = BATT_RATIO * V_PA4 + BATT_OFFSET. Kemiringan > 11 karena zener 3V3 bocor di PA4.
 BATT_RATIO = 16.92
 BATT_OFFSET = -11.12
-# Arah 0 deg LIDAR relatif ke depan robot (rad, CCW +): X2 terpasang menghadap kiri
-LIDAR_YAW = 1.5708
+# Arah 0 deg LIDAR relatif ke depan robot (rad, CCW +), setelah inverted: true di ydlidar_x2.yaml
+LIDAR_YAW = -1.5708
 # Nama posisi untuk US1..US5 (urutan konektor di PCB), dicek fisik 2026-12-27
 US_NAMES = ['right', 'front', 'front_right', 'front_left', 'left']
 

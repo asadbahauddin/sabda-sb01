@@ -12,7 +12,7 @@ ydlidar_ros2_driver_node:
     abnormal_check_count: 4
     fixed_resolution: true
     reversion: false
-    inverted: false
+    inverted: true      # X2 di SABDA: data terbalik kiri-kanan tanpa ini (dicek 2026-12-27)
     auto_reconnect: true
     isSingleChannel: true
     intensity_bit: 0
