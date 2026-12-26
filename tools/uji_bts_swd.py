@@ -9,6 +9,7 @@ PERINGATAN: dengan motor tersambung, ini memutar motor duty 100 % (24 V). Lepas 
 Pemakaian:  python tools/uji_bts_swd.py [--siklus 3] [--tahan 5] [--jeda 1] | [--semua-high 60]
 """
 import argparse
+import os
 import re
 import subprocess
 import time
@@ -77,7 +78,9 @@ def main():
     ap.add_argument("--tahan", type=float, default=5.0)
     ap.add_argument("--jeda", type=float, default=1.0)
     ap.add_argument("--semua-high", type=float, default=0, metavar="DETIK",
-                    help="tahan RPWM, LPWM & EN semua HIGH selama DETIK (untuk mengukur), tanpa siklus")
+                    help="tahan RPWM, LPWM & EN semua HIGH selama DETIK (untuk mengukur), tanpa siklus; -1 = tanpa batas")
+    ap.add_argument("--berhenti-file", default=os.path.join(os.environ.get("TEMP", "."), "sabda_bts_stop"),
+                    help="mode tanpa batas berhenti (bersih) begitu file ini dibuat")
     a = ap.parse_args()
 
     try:
@@ -91,6 +94,20 @@ def main():
             tulis((GPIO[port] + MODER, m))
         atur("C", high=(8,))  # EN HIGH
         print(f"Mulai: EN HIGH. {level()}", flush=True)
+        if a.semua_high < 0:
+            if os.path.exists(a.berhenti_file):
+                os.remove(a.berhenti_file)
+            pwm(True, True)
+            print(f"{time.strftime('%H:%M:%S')}  SEMUA HIGH tanpa batas (berhenti: buat {a.berhenti_file})  {level()}", flush=True)
+            n = 0
+            while not os.path.exists(a.berhenti_file):
+                time.sleep(1)
+                n += 1
+                if n % 30 == 0:
+                    print(f"{time.strftime('%H:%M:%S')}  masih HIGH   {level()}", flush=True)
+            os.remove(a.berhenti_file)
+            print("File berhenti ditemukan.", flush=True)
+            return
         if a.semua_high > 0:
             pwm(True, True)
             print(f"{time.strftime('%H:%M:%S')}  SEMUA HIGH {a.semua_high:.0f} s   {level()}", flush=True)
