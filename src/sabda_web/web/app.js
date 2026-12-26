@@ -74,9 +74,7 @@ function renderCamera(c) {
 
 // ------------------------------------------------------------- LIDAR
 let lastScan = null;
-$('ld-rot').checked = localStorage.getItem('ldRot') === '1';
 $('ld-zoom').value = localStorage.getItem('ldZoom') || '4';
-$('ld-rot').addEventListener('change', () => { localStorage.setItem('ldRot', $('ld-rot').checked ? '1' : '0'); drawScan(); });
 $('ld-zoom').addEventListener('change', () => { localStorage.setItem('ldZoom', $('ld-zoom').value); drawScan(); });
 window.addEventListener('resize', () => drawScan());
 function drawScan() {
@@ -98,11 +96,10 @@ function drawScan() {
   g.beginPath(); g.moveTo(cx, cy - 10); g.lineTo(cx - 7, cy + 7); g.lineTo(cx + 7, cy + 7); g.closePath(); g.fill();
   const sc = lastScan;
   if (!sc || !sc.online || !sc.r) return;
-  const rot = $('ld-rot').checked ? Math.PI : 0;
   g.fillStyle = css.getPropertyValue('--accent');
   sc.r.forEach((r, i) => {
     if (r === null || r > maxM) return;
-    const a = sc.angle_min + i * sc.angle_inc + rot;     // ROS: 0 = depan (x), CCW positif (ke kiri)
+    const a = sc.angle_min + i * sc.angle_inc;     // sudah di kerangka robot: 0 = depan, CCW positif (ke kiri)
     g.fillRect(cx - r * Math.sin(a) * k - 1.5, cy - r * Math.cos(a) * k - 1.5, 3, 3);
   });
 }
@@ -116,7 +113,7 @@ function renderLidar(sc) {
   $('ld-pts').textContent = sc.online && sc.r ? `${valid.length} / ${sc.r.length}` : '–';
   if (valid.length) {
     const [r, i] = valid.reduce((a, b) => (b[0] < a[0] ? b : a));
-    let deg = ((sc.angle_min + i * sc.angle_inc) * 180) / Math.PI + ($('ld-rot').checked ? 180 : 0);
+    let deg = ((sc.angle_min + i * sc.angle_inc) * 180) / Math.PI;
     deg = ((deg + 540) % 360) - 180;                     // -180..180, 0 = depan, + = kiri
     const arah = Math.abs(deg) < 20 ? 'depan' : Math.abs(deg) > 160 ? 'belakang' : deg > 0 ? 'kiri' : 'kanan';
     $('ld-min').textContent = `${fmt(r, 2)} m · ${arah} (${Math.round(deg)}°)`;

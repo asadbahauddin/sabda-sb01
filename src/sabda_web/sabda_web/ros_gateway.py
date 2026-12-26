@@ -38,6 +38,8 @@ class RosGateway(Node):
         self.create_subscription(DiagnosticStatus, 'stm32/status', self._status, 10)
         self.create_subscription(BatteryState, 'battery', self._battery, 10)
         self.create_subscription(LaserScan, 'scan', self._scan, q)
+        # Arah 0 deg LIDAR relatif ke depan robot (sama dengan yaw TF base_link->laser_frame)
+        self.lidar_yaw = float(self.declare_parameter('lidar_yaw', 0.0).value)
         self._scan_t = []                       # waktu terima scan terakhir, untuk menghitung Hz
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self._pub_estop = self.create_publisher(Bool, 'estop', latched)
@@ -101,7 +103,7 @@ class RosGateway(Node):
         hz = (len(self._scan_t) - 1) / (self._scan_t[-1] - self._scan_t[0]) if len(self._scan_t) > 2 else None
         # jarak dibulatkan ke cm agar ringan dikirim ke browser; tidak valid -> None
         r = [round(x, 2) if math.isfinite(x) and m.range_min <= x <= m.range_max else None for x in m.ranges]
-        self._put('scan', {'angle_min': m.angle_min, 'angle_inc': m.angle_increment, 'r': r,
+        self._put('scan', {'angle_min': m.angle_min + self.lidar_yaw, 'angle_inc': m.angle_increment, 'r': r,
                            'range_max': m.range_max, 'hz': None if hz is None else round(hz, 1),
                            'frame': m.header.frame_id})
 

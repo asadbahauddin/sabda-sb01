@@ -90,15 +90,15 @@
         <label>Jangkauan
           <select id="ld-zoom"><option value="1">1 m</option><option value="2">2 m</option>
             <option value="4" selected>4 m</option><option value="8">8 m</option><option value="12">12 m</option></select></label>
-        <label><input type="checkbox" id="ld-rot"> Putar 180°</label>
       </div>
       <table class="kv">
         <tr><th>Laju scan</th><td id="ld-hz">–</td></tr>
         <tr><th>Titik valid</th><td id="ld-pts">–</td></tr>
         <tr><th>Rintangan terdekat</th><td id="ld-min">–</td></tr>
       </table>
-      <p class="muted small">Dilihat dari atas: robot di tengah, depan robot ke atas, titik biru = pantulan.
-        Kalau depan di layar tidak cocok dengan depan robot, centang "Putar 180°".</p>
+      <p class="muted small">Dilihat dari atas, ikut badan robot: segitiga = robot (ujung = depan), atas layar =
+        depan robot, kiri layar = kiri robot. Saat robot berputar, robot tetap menghadap ke atas dan
+        sekelilingnya yang ikut berputar.</p>
     </div>
     <div class="card">
       <h2>BNO055 <span id="imu-state" class="pill">–</span></h2>

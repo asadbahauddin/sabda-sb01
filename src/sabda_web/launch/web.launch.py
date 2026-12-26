@@ -15,6 +15,8 @@ from launch_ros.actions import Node
 # V_aki = BATT_RATIO * V_PA4 + BATT_OFFSET. Kemiringan > 11 karena zener 3V3 bocor di PA4.
 BATT_RATIO = 16.92
 BATT_OFFSET = -11.12
+# Arah 0 deg LIDAR relatif ke depan robot (rad, CCW +): X2 terpasang menghadap kiri
+LIDAR_YAW = 1.5708
 # Nama posisi untuk US1..US5 (urutan konektor di PCB), dicek fisik 2026-12-27
 US_NAMES = ['right', 'front', 'front_right', 'front_left', 'left']
 
@@ -25,8 +27,10 @@ def generate_launch_description():
              parameters=[{'port': '/dev/ttyAMA0', 'baudrate': 230400, 'ultrasonic_names': US_NAMES,
                           'batt_ratio': BATT_RATIO, 'batt_offset_v': BATT_OFFSET}]),
         Node(package='sabda_web', executable='sabda_web', name='sabda_web', output='screen',
-             parameters=[{'host': '0.0.0.0', 'port': 8080, 'ultrasonic_names': US_NAMES}]),
+             parameters=[{'host': '0.0.0.0', 'port': 8080, 'ultrasonic_names': US_NAMES,
+                          'lidar_yaw': LIDAR_YAW}]),
         # LIDAR ikut jalan; kalau LIDAR tidak tercolok, node driver gagal tapi web tetap jalan
         IncludeLaunchDescription(PythonLaunchDescriptionSource(os.path.join(
-            get_package_share_directory('sabda_bringup'), 'launch', 'lidar.launch.py'))),
+            get_package_share_directory('sabda_bringup'), 'launch', 'lidar.launch.py')),
+            launch_arguments={'yaw': str(LIDAR_YAW)}.items()),
     ])
