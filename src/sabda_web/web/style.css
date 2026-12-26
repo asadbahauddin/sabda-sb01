@@ -95,3 +95,6 @@ select, input[type=number] { font: inherit; padding: 6px 8px; border-radius: 8px
           border: 1px solid color-mix(in srgb, var(--bad) 40%, transparent); }
 .banner.warn { background: color-mix(in srgb, var(--warn) 15%, var(--card)); color: var(--warn);
                border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
+
+canvas.lidar { width: 100%; aspect-ratio: 1; display: block; background: var(--bg); border-radius: 10px; }
+.ld-ctl { display: flex; gap: 16px; align-items: center; margin: 8px 0; font-size: 13px; }

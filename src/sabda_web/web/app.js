@@ -46,6 +46,59 @@ function drawTemp() {
 }
 window.addEventListener('resize', drawTemp);
 
+// ------------------------------------------------------------- LIDAR
+let lastScan = null;
+$('ld-rot').checked = localStorage.getItem('ldRot') === '1';
+$('ld-zoom').value = localStorage.getItem('ldZoom') || '4';
+$('ld-rot').addEventListener('change', () => { localStorage.setItem('ldRot', $('ld-rot').checked ? '1' : '0'); drawScan(); });
+$('ld-zoom').addEventListener('change', () => { localStorage.setItem('ldZoom', $('ld-zoom').value); drawScan(); });
+window.addEventListener('resize', () => drawScan());
+function drawScan() {
+  const c = $('ld-chart'); if (!c.offsetWidth) return;
+  const dpr = window.devicePixelRatio || 1, w = c.offsetWidth;
+  c.width = w * dpr; c.height = w * dpr;
+  const g = c.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, w, w);
+  const css = getComputedStyle(document.documentElement);
+  const maxM = Number($('ld-zoom').value), cx = w / 2, cy = w / 2, k = (w / 2 - 6) / maxM;
+  const step = maxM <= 2 ? 0.5 : maxM <= 4 ? 1 : 2;
+  g.strokeStyle = css.getPropertyValue('--line'); g.fillStyle = css.getPropertyValue('--muted');
+  g.font = '10px system-ui'; g.lineWidth = 1;
+  for (let m = step; m <= maxM + 1e-6; m += step) {
+    g.beginPath(); g.arc(cx, cy, m * k, 0, 2 * Math.PI); g.stroke(); g.fillText(m + ' m', cx + 3, cy - m * k + 11);
+  }
+  g.beginPath(); g.moveTo(cx, 0); g.lineTo(cx, w); g.moveTo(0, cy); g.lineTo(w, cy); g.stroke();
+  // robot: segitiga menunjuk depan
+  g.fillStyle = css.getPropertyValue('--ink');
+  g.beginPath(); g.moveTo(cx, cy - 10); g.lineTo(cx - 7, cy + 7); g.lineTo(cx + 7, cy + 7); g.closePath(); g.fill();
+  const sc = lastScan;
+  if (!sc || !sc.online || !sc.r) return;
+  const rot = $('ld-rot').checked ? Math.PI : 0;
+  g.fillStyle = css.getPropertyValue('--accent');
+  sc.r.forEach((r, i) => {
+    if (r === null || r > maxM) return;
+    const a = sc.angle_min + i * sc.angle_inc + rot;     // ROS: 0 = depan (x), CCW positif (ke kiri)
+    g.fillRect(cx - r * Math.sin(a) * k - 1.5, cy - r * Math.cos(a) * k - 1.5, 3, 3);
+  });
+}
+function renderLidar(sc) {
+  lastScan = sc;
+  if (!sc) return;
+  if (sc.online) pill($('ld-state'), 'terbaca', 'ok');
+  else pill($('ld-state'), sc.age_s === null ? 'tidak ada data' : 'terputus', 'bad');
+  const valid = sc.online && sc.r ? sc.r.map((r, i) => [r, i]).filter(([r]) => r !== null) : [];
+  $('ld-hz').textContent = sc.online && sc.hz ? fmt(sc.hz, 1) + ' Hz' : '–';
+  $('ld-pts').textContent = sc.online && sc.r ? `${valid.length} / ${sc.r.length}` : '–';
+  if (valid.length) {
+    const [r, i] = valid.reduce((a, b) => (b[0] < a[0] ? b : a));
+    let deg = ((sc.angle_min + i * sc.angle_inc) * 180) / Math.PI + ($('ld-rot').checked ? 180 : 0);
+    deg = ((deg + 540) % 360) - 180;                     // -180..180, 0 = depan, + = kiri
+    const arah = Math.abs(deg) < 20 ? 'depan' : Math.abs(deg) > 160 ? 'belakang' : deg > 0 ? 'kiri' : 'kanan';
+    $('ld-min').textContent = `${fmt(r, 2)} m · ${arah} (${Math.round(deg)}°)`;
+  } else $('ld-min').textContent = '–';
+  if (!$('tab-sensor').classList.contains('active')) return;   // gambar hanya saat tab terlihat
+  drawScan();
+}
+
 // --------------------------------------------------------------- aki
 const BATT_HIST_S = 600;
 const battHist = [];
@@ -187,6 +240,7 @@ function render(s) {
   renderServo(s.servo);
   renderSpeaker(s.speaker);
   renderBattery(s.t, s.battery);
+  renderLidar(s.lidar);
 }
 
 // ----------------------------------------------------------- websocket

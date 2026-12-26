@@ -84,6 +84,23 @@
       <p class="muted small">"–" = tidak ada gema / di luar jangkauan / sensor belum terpasang.</p>
     </div>
     <div class="card">
+      <h2>LIDAR YDLIDAR X2 <span id="ld-state" class="pill">–</span></h2>
+      <canvas id="ld-chart" class="lidar" aria-label="Tampilan scan LIDAR dari atas, depan robot ke atas"></canvas>
+      <div class="ld-ctl">
+        <label>Jangkauan
+          <select id="ld-zoom"><option value="1">1 m</option><option value="2">2 m</option>
+            <option value="4" selected>4 m</option><option value="8">8 m</option><option value="12">12 m</option></select></label>
+        <label><input type="checkbox" id="ld-rot"> Putar 180°</label>
+      </div>
+      <table class="kv">
+        <tr><th>Laju scan</th><td id="ld-hz">–</td></tr>
+        <tr><th>Titik valid</th><td id="ld-pts">–</td></tr>
+        <tr><th>Rintangan terdekat</th><td id="ld-min">–</td></tr>
+      </table>
+      <p class="muted small">Dilihat dari atas: robot di tengah, depan robot ke atas, titik biru = pantulan.
+        Kalau depan di layar tidak cocok dengan depan robot, centang "Putar 180°".</p>
+    </div>
+    <div class="card">
       <h2>BNO055 <span id="imu-state" class="pill">–</span></h2>
       <div class="euler">
         <div><small>Heading</small><b id="e-head">–</b></div>

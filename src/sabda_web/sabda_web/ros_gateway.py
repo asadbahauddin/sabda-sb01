@@ -7,7 +7,7 @@ from diagnostic_msgs.msg import DiagnosticStatus
 from geometry_msgs.msg import Vector3Stamped
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
-from sensor_msgs.msg import BatteryState, Imu, MagneticField, Range, Temperature
+from sensor_msgs.msg import BatteryState, Imu, LaserScan, MagneticField, Range, Temperature
 from rclpy.qos import DurabilityPolicy, QoSProfile
 from std_msgs.msg import Bool, Empty, Int32MultiArray
 
@@ -37,6 +37,8 @@ class RosGateway(Node):
         self.create_subscription(Int32MultiArray, 'encoder/ticks', self._enc, 10)
         self.create_subscription(DiagnosticStatus, 'stm32/status', self._status, 10)
         self.create_subscription(BatteryState, 'battery', self._battery, 10)
+        self.create_subscription(LaserScan, 'scan', self._scan, q)
+        self._scan_t = []                       # waktu terima scan terakhir, untuk menghitung Hz
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self._pub_estop = self.create_publisher(Bool, 'estop', latched)
         self._pub_pwm = self.create_publisher(Int32MultiArray, 'motor/pwm', 10)
@@ -93,6 +95,16 @@ class RosGateway(Node):
     def _enc(self, m):
         self._put('encoder', list(m.data))
 
+    def _scan(self, m):
+        now = time.monotonic()
+        self._scan_t = [t for t in self._scan_t if now - t < 3.0] + [now]
+        hz = (len(self._scan_t) - 1) / (self._scan_t[-1] - self._scan_t[0]) if len(self._scan_t) > 2 else None
+        # jarak dibulatkan ke cm agar ringan dikirim ke browser; tidak valid -> None
+        r = [round(x, 2) if math.isfinite(x) and m.range_min <= x <= m.range_max else None for x in m.ranges]
+        self._put('scan', {'angle_min': m.angle_min, 'angle_inc': m.angle_increment, 'r': r,
+                           'range_max': m.range_max, 'hz': None if hz is None else round(hz, 1),
+                           'frame': m.header.frame_id})
+
     def _battery(self, m):
         self._put('battery', {'v': _f(m.voltage), 'pct': _f(m.percentage), 'info': m.location})
 
@@ -125,6 +137,7 @@ class RosGateway(Node):
         mag, _ = get('mag')
         temp, _ = get('imu_temp')
         enc, enc_age = get('encoder')
+        scan, scan_age = get('scan')
         calib = None
         if stm32 and 'calib_sys' in stm32['values']:
             calib = {k: int(stm32['values'][f'calib_{k}']) for k in ('sys', 'gyr', 'acc', 'mag')}
@@ -140,4 +153,5 @@ class RosGateway(Node):
                     **(imu or {})},
             'ultrasonic': us,
             'encoder': {'left': enc[0], 'right': enc[1], 'age_s': enc_age} if enc else None,
+            'lidar': {'online': scan_age is not None and scan_age < 1.0, 'age_s': scan_age, **(scan or {})},
         }
