@@ -340,8 +340,11 @@ def create_app(gw: RosGateway, password: str, servo: ServoPCA9685, motor_max_pm:
             if motor['owner'] not in (None, me) and now - motor['last'] < CONTROL_HOLD_S:
                 return 'Motor sedang dikendalikan perangkat lain'
             l, r = clamp_pm(msg.get('l', 0)), clamp_pm(msg.get('r', 0))
+            # Tombol arah memakai "arah maju" tiap roda; ubah ke PWM mentah sesuai hasil "Cek arah"
+            # (tanpa ini roda yang motornya terpasang terbalik berputar mundur saat tombol Maju).
+            mentah = kal.ke_mentah({'l': l, 'r': r})
             motor.update(owner=me, last=now, moving=(l != 0 or r != 0))
-            gw.motor_pwm(l, r)
+            gw.motor_pwm(mentah['l'], mentah['r'])
         elif cmd == 'stop':
             gerak_hentikan('dihentikan pengguna')
             motor_stop()
