@@ -396,3 +396,5 @@ Catatan: Pi juga dipantau beberapa hari ke depan. Kalau masih mati sendiri tanpa
 - Batas volume speaker hasil kalibrasi user: **75 %** (`cap_dikalibrasi=true`).
 - QR ruangan: `tools/buat_qr_ruangan.py` → `docs/qr_ruangan/` (isi `SABDA:<id>`; ruang_asisten, ruang_pak_umam, ruang_pak_kusairi, ruang_pak_fuad; lembar A4 2x2, QR 80 mm, koreksi galat H).
 - Tegangan Pi setelah 39 menit: EXT5V ~5,2 V, `throttled=0x0`, 0 catatan undervoltage.
+- Firmware monitor aki di-flash lewat Pi (OpenOCD, ST-LINK di USB hub): `Verified OK`. Log VCP: `BATT PA4=2140 mV VDDA=3304 mV`. `/battery` 5 Hz: 25,87–25,91 V (ratio 12,1) — menunggu kalibrasi dengan multimeter.
+- USB hub (Huasheng 214b:7260, 2 tingkat) di Pi: mic USB **Jieli 4c4a:4155** terdeteksi sebagai `card 3: USB Composite Device` (snd-usb-audio), ST-LINK `/dev/ttyACM0`.
