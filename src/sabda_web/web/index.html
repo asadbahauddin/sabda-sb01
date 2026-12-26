@@ -255,6 +255,16 @@
 <section id="tab-servo" class="tab">
   <div class="grid">
     <div class="card">
+      <h2>Kamera <span id="cam-state" class="pill">mati</span></h2>
+      <div class="cam"><img id="cam-img" alt="Siaran kamera robot" hidden><span id="cam-ph">Kamera mati</span></div>
+      <div class="power">
+        <button class="btn" id="cam-on">Nyalakan kamera</button>
+        <button class="btn" id="cam-off" hidden>Matikan kamera</button>
+      </div>
+      <p class="muted small">Logitech C270 640×480, ±10 fps. Kamera hanya menyala selama ditonton;
+        geser slider Pan/Tilt sambil melihat gambar.</p>
+    </div>
+    <div class="card">
       <h2>Servo Pan-Tilt <span id="sv-state" class="pill">–</span></h2>
       <label class="slider">Pan (CH0) <b id="pan-val">90</b>° <small class="muted" id="pan-us"></small>
         <input type="range" id="pan" min="0" max="180" step="1" value="90"></label>

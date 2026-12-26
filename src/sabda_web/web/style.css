@@ -98,3 +98,7 @@ select, input[type=number] { font: inherit; padding: 6px 8px; border-radius: 8px
 
 canvas.lidar { width: 100%; aspect-ratio: 1; display: block; background: var(--bg); border-radius: 10px; }
 .ld-ctl { display: flex; gap: 16px; align-items: center; margin: 8px 0; font-size: 13px; }
+
+.cam { aspect-ratio: 4 / 3; background: #000; border-radius: 10px; overflow: hidden; display: grid;
+       place-items: center; color: #9aa3ad; font-size: 13px; }
+.cam img { width: 100%; height: 100%; object-fit: contain; }

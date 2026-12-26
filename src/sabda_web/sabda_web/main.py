@@ -18,10 +18,11 @@ import uvicorn
 from rclpy.signals import SignalHandlerOptions
 from ament_index_python.packages import get_package_share_directory
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 
 from sabda_web.audio import STEP_PCT, Speaker
 from sabda_web.battery_guard import BatteryGuard
+from sabda_web.camera import Camera
 from sabda_web.gerak import GERAK, GerakTerukur, Kalibrasi, Opsi, tanda_dari_uji
 from sabda_web.ros_gateway import RosGateway
 from sabda_web.servo import CHANNELS, ServoPCA9685
@@ -67,7 +68,7 @@ def load_password() -> str:
 
 
 def create_app(gw: RosGateway, password: str, servo: ServoPCA9685, motor_max_pm: int,
-               speaker: Speaker, guard: BatteryGuard) -> FastAPI:
+               speaker: Speaker, guard: BatteryGuard, camera: Camera) -> FastAPI:
     app = FastAPI(title='SABDA web', docs_url=None, redoc_url=None, openapi_url=None)
     sessions: dict = {}
     sysmon = SysMon()
@@ -117,6 +118,28 @@ def create_app(gw: RosGateway, password: str, servo: ServoPCA9685, motor_max_pm:
         r = JSONResponse({'ok': True})
         r.delete_cookie(SESSION_COOKIE)
         return r
+
+    @app.get('/api/camera.mjpg')
+    async def camera_stream(request: Request):
+        if not valid(request.cookies.get(SESSION_COOKIE)):
+            return JSONResponse({'ok': False, 'error': 'Belum login'}, status_code=401)
+
+        async def gen():
+            camera.open_viewer()
+            last = -1
+            try:
+                while not await request.is_disconnected():
+                    seq, jpg = camera.frame()
+                    if jpg is not None and seq != last:
+                        last = seq
+                        yield (b'--frame\r\nContent-Type: image/jpeg\r\nContent-Length: '
+                               + str(len(jpg)).encode() + b'\r\n\r\n' + jpg + b'\r\n')
+                    await asyncio.sleep(0.03)
+            finally:
+                camera.close_viewer()
+
+        return StreamingResponse(gen(), media_type='multipart/x-mixed-replace; boundary=frame',
+                                 headers={'Cache-Control': 'no-store'})
 
     @app.post('/api/system/{action}')
     async def system_power(action: str, request: Request):
@@ -477,7 +500,8 @@ def create_app(gw: RosGateway, password: str, servo: ServoPCA9685, motor_max_pm:
                             'servo': servo.snapshot(), 'speaker': speaker.snapshot(),
                             'motor': {'max_pm': motor_max_pm, 'mine': motor['owner'] == me,
                                       'moving': motor['moving']},
-                            'gerak': snapshot_gerak(), 'battery': snapshot_battery()})
+                            'gerak': snapshot_gerak(), 'battery': snapshot_battery(),
+                            'camera': camera.snapshot()})
                 await asyncio.sleep(1.0 / PUSH_HZ)
 
         task = asyncio.create_task(pusher())
@@ -518,13 +542,14 @@ def main():
         crit_v=float(gw.declare_parameter('batt_crit_v', 23.5).value),
         hold_s=float(gw.declare_parameter('batt_hold_s', 30.0).value),
         auto_shutdown=bool(gw.declare_parameter('batt_auto_shutdown', True).value))
+    camera = Camera(device=int(gw.declare_parameter('camera_device', 0).value))
     servo = ServoPCA9685(bus=int(gw.declare_parameter('servo_i2c_bus', 1).value),
                          addr=int(gw.declare_parameter('servo_i2c_addr', 0x40).value))
     spin = threading.Thread(target=rclpy.spin, args=(gw,), daemon=True)
     spin.start()
     gw.get_logger().info(f'Web SABDA di http://{host}:{port}')
     try:
-        uvicorn.run(create_app(gw, password, servo, motor_max_pm, Speaker(AUDIO_PATH), guard),
+        uvicorn.run(create_app(gw, password, servo, motor_max_pm, Speaker(AUDIO_PATH), guard, camera),
                     host=host, port=port, log_level='warning')
     finally:
         # Urutan penting: hentikan spin dulu, baru hancurkan node. Kalau terbalik proses

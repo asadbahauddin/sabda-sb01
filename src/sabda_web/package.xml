@@ -16,6 +16,7 @@
   <exec_depend>python3-websockets</exec_depend>
   <exec_depend>stm32_bridge</exec_depend>
   <exec_depend>sabda_bringup</exec_depend>
+  <exec_depend>python3-opencv</exec_depend>
   <export>
     <build_type>ament_python</build_type>
   </export>

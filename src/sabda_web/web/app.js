@@ -46,6 +46,28 @@ function drawTemp() {
 }
 window.addEventListener('resize', drawTemp);
 
+// ------------------------------------------------------------- kamera
+let camOn = false;
+function setCam(on) {
+  camOn = on;
+  const img = $('cam-img');
+  img.hidden = !on; $('cam-ph').hidden = on;
+  $('cam-on').hidden = on; $('cam-off').hidden = !on;
+  img.src = on ? '/api/camera.mjpg?t=' + Date.now() : '';     // src kosong = sambungan ditutup
+  if (!on) $('cam-ph').textContent = 'Kamera mati';
+}
+$('cam-on').addEventListener('click', () => setCam(true));
+$('cam-off').addEventListener('click', () => setCam(false));
+$('cam-img').addEventListener('error', () => { if (camOn) { setCam(false); $('cam-ph').textContent = 'Siaran terputus'; } });
+document.addEventListener('visibilitychange', () => { if (document.hidden && camOn) setCam(false); });
+function renderCamera(c) {
+  if (!c) return;
+  if (c.error) pill($('cam-state'), c.error, 'bad');
+  else if (camOn && c.fps) pill($('cam-state'), `${c.res} · ${fmt(c.fps, 1)} fps`, 'ok');
+  else if (camOn) pill($('cam-state'), 'menyambung…', 'warn');
+  else pill($('cam-state'), 'mati', '');
+}
+
 // ------------------------------------------------------------- LIDAR
 let lastScan = null;
 $('ld-rot').checked = localStorage.getItem('ldRot') === '1';
@@ -241,6 +263,7 @@ function render(s) {
   renderSpeaker(s.speaker);
   renderBattery(s.t, s.battery);
   renderLidar(s.lidar);
+  renderCamera(s.camera);
 }
 
 // ----------------------------------------------------------- websocket
