@@ -398,3 +398,9 @@ Catatan: Pi juga dipantau beberapa hari ke depan. Kalau masih mati sendiri tanpa
 - Tegangan Pi setelah 39 menit: EXT5V ~5,2 V, `throttled=0x0`, 0 catatan undervoltage.
 - Firmware monitor aki di-flash lewat Pi (OpenOCD, ST-LINK di USB hub): `Verified OK`. Log VCP: `BATT PA4=2140 mV VDDA=3304 mV`. `/battery` 5 Hz: 25,87–25,91 V (ratio 12,1) — menunggu kalibrasi dengan multimeter.
 - USB hub (Huasheng 214b:7260, 2 tingkat) di Pi: mic USB **Jieli 4c4a:4155** terdeteksi sebagai `card 3: USB Composite Device` (snd-usb-audio), ST-LINK `/dev/ttyACM0`.
+
+## 2026-12-27 — Urutan ultrasonik, kalibrasi aki 2 titik, LIDAR & kamera di web
+- Urutan nama ultrasonik dicocokkan dengan posisi fisik (user): US1..US5 = samping kanan, depan, depan kanan, depan kiri, samping kiri (`web.launch.py`). US1 yang selalu 0 ternyata **samping kanan**, bukan depan.
+- Kalibrasi aki 2 titik (multimeter vs PA4): 25,1 V @ 2,140 V dan 24,0 V @ 2,075 V → `batt_ratio 16.92`, `batt_offset_v -11.12`. Terverifikasi: web 23,99 V saat multimeter 24,0 V.
+- LIDAR kini ikut jalan bersama service `sabda-web` (include `lidar.launch.py`); `/scan` 8,2 Hz, 289/370 titik valid. Tab Sensor: tampilan scan dari atas (zoom 1–12 m, opsi putar 180°, rintangan terdekat).
+- Kamera Logitech C270 (046d:0825, `/dev/video0`): MJPEG `/api/camera.mjpg` (wajib login, 401 tanpa sesi), 640×480 ±10 fps, kamera hanya dibuka saat ada penonton dan ditutup 3 s setelahnya. Kartu Kamera di tab Servo. Uji curl: frame 640×480 terbaca. Memakai `python3-opencv` 4.6.0 (sudah terpasang, repo Ubuntu).
