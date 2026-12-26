@@ -389,3 +389,10 @@ Catatan: Pi juga dipantau beberapa hari ke depan. Kalau masih mati sendiri tanpa
 - Data mentah 115200: 20 668 byte/3 s, 267 header paket `AA55`.
 - `ros2 launch sabda_bringup lidar.launch.py`: health good, Scan Frequency 10 Hz (konfig), Sample Rate 3 K; error "Fail to get baseplate device information" wajar (X2 tanpa jalur RX). `/scan` terukur **8,1 Hz**, 370 titik/scan (287 valid), jarak 0,87–11,84 m, sudut −180..180°, resolusi 0,98°.
 - Batas volume speaker sementara dinaikkan 30 → 100 % (`~/.config/sabda/audio.json`) untuk kalibrasi oleh user.
+
+## 2026-12-26 — Monitor aki, arah tombol motor, batas speaker, QR ruangan
+- Monitor aki (commit 15208e2): firmware membaca PA4 (ADC1_IN4, koreksi VREFINT) → frame `0x85 BATTERY` 5 Hz; `stm32_bridge` → `/battery` (`batt_ratio` 12,1); web: kartu "Aki 24 V" + banner, shutdown otomatis bila rata-rata 10 s < 23,5 V selama 30 s. Bridge & web terpasang di Pi; **firmware belum di-flash** (ST-LINK tidak tersambung), jadi `/battery` belum berisi data.
+- Tombol arah uji motor kini memakai `tanda_motor` hasil "Cek arah" (sebelumnya PWM mentah → Maju malah belok kiri karena motor kiri terpasang terbalik, `tanda_motor.l = -1`).
+- Batas volume speaker hasil kalibrasi user: **75 %** (`cap_dikalibrasi=true`).
+- QR ruangan: `tools/buat_qr_ruangan.py` → `docs/qr_ruangan/` (isi `SABDA:<id>`; ruang_asisten, ruang_pak_umam, ruang_pak_kusairi, ruang_pak_fuad; lembar A4 2x2, QR 80 mm, koreksi galat H).
+- Tegangan Pi setelah 39 menit: EXT5V ~5,2 V, `throttled=0x0`, 0 catatan undervoltage.
