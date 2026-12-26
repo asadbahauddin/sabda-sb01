@@ -462,6 +462,8 @@ def create_app(gw: RosGateway, password: str, servo: ServoPCA9685, motor_max_pm:
                 await asyncio.to_thread(servo.release)
             except OSError:
                 return servo.error
+        elif cmd == 'cam_flip':
+            camera.set_flip(bool(msg.get('v')), bool(msg.get('h')))
         elif cmd == 'spk_stop':
             await asyncio.to_thread(speaker.stop)
         elif cmd in ('spk_volume', 'spk_sine', 'spk_say', 'spk_kal'):
@@ -542,7 +544,8 @@ def main():
         crit_v=float(gw.declare_parameter('batt_crit_v', 23.5).value),
         hold_s=float(gw.declare_parameter('batt_hold_s', 30.0).value),
         auto_shutdown=bool(gw.declare_parameter('batt_auto_shutdown', True).value))
-    camera = Camera(device=int(gw.declare_parameter('camera_device', 0).value))
+    camera = Camera(device=int(gw.declare_parameter('camera_device', 0).value),
+                    config_path=Path.home() / '.config' / 'sabda' / 'kamera.json')
     servo = ServoPCA9685(bus=int(gw.declare_parameter('servo_i2c_bus', 1).value),
                          addr=int(gw.declare_parameter('servo_i2c_addr', 0x40).value))
     spin = threading.Thread(target=rclpy.spin, args=(gw,), daemon=True)

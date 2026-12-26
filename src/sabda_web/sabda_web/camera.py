@@ -3,8 +3,10 @@
 Kamera hanya dibuka selama ada penonton (hemat CPU dan daya); ditutup otomatis
 IDLE_CLOSE_S detik setelah penonton terakhir pergi.
 """
+import json
 import threading
 import time
+from pathlib import Path
 
 try:
     import cv2
@@ -15,8 +17,16 @@ IDLE_CLOSE_S = 3.0
 
 
 class Camera:
-    def __init__(self, device=0, width=640, height=480, fps=10, quality=70):
+    def __init__(self, device=0, width=640, height=480, fps=10, quality=70, config_path=None):
         self.device, self.width, self.height = device, width, height
+        self.config_path = Path(config_path) if config_path else None
+        # Orientasi gambar (kamera terpasang terbalik di pan-tilt): balik vertikal / horizontal
+        self.flip_v, self.flip_h = True, False
+        try:
+            d = json.loads(self.config_path.read_text())
+            self.flip_v, self.flip_h = bool(d.get('flip_v', True)), bool(d.get('flip_h', False))
+        except (AttributeError, OSError, ValueError):
+            pass
         self.fps, self.quality = fps, quality
         self._lock = threading.Lock()
         self._viewers = 0
@@ -40,6 +50,14 @@ class Camera:
             self._viewers = max(0, self._viewers - 1)
             self._last_viewer = time.monotonic()
 
+    def set_flip(self, v: bool, h: bool):
+        self.flip_v, self.flip_h = bool(v), bool(h)
+        if self.config_path:
+            self.config_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.config_path.with_suffix('.tmp')
+            tmp.write_text(json.dumps({'flip_v': self.flip_v, 'flip_h': self.flip_h}))
+            tmp.replace(self.config_path)
+
     def frame(self):
         """(seq, jpeg bytes) frame terbaru, atau (seq, None)."""
         with self._lock:
@@ -49,7 +67,7 @@ class Camera:
         with self._lock:
             return {'viewers': self._viewers, 'aktif': self._thread is not None and self._thread.is_alive(),
                     'fps': self.real_fps, 'error': self.error,
-                    'res': f'{self.width}x{self.height}'}
+                    'res': f'{self.width}x{self.height}', 'flip_v': self.flip_v, 'flip_h': self.flip_h}
 
     # ---------------------------------------------------------- penangkap
     def _run(self):
@@ -82,6 +100,12 @@ class Camera:
                 if now - t_last < period:
                     continue
                 t_last = now
+                if self.flip_v and self.flip_h:
+                    img = cv2.flip(img, -1)
+                elif self.flip_v:
+                    img = cv2.flip(img, 0)
+                elif self.flip_h:
+                    img = cv2.flip(img, 1)
                 ok, buf = cv2.imencode('.jpg', img, enc)
                 if ok:
                     with self._lock:

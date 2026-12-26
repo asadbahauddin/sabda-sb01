@@ -60,8 +60,12 @@ $('cam-on').addEventListener('click', () => setCam(true));
 $('cam-off').addEventListener('click', () => setCam(false));
 $('cam-img').addEventListener('error', () => { if (camOn) { setCam(false); $('cam-ph').textContent = 'Siaran terputus'; } });
 document.addEventListener('visibilitychange', () => { if (document.hidden && camOn) setCam(false); });
+['cam-fv', 'cam-fh'].forEach((id) => $(id).addEventListener('change', () =>
+  sendCmd({ cmd: 'cam_flip', v: $('cam-fv').checked, h: $('cam-fh').checked })));
 function renderCamera(c) {
   if (!c) return;
+  if (document.activeElement !== $('cam-fv')) $('cam-fv').checked = c.flip_v;
+  if (document.activeElement !== $('cam-fh')) $('cam-fh').checked = c.flip_h;
   if (c.error) pill($('cam-state'), c.error, 'bad');
   else if (camOn && c.fps) pill($('cam-state'), `${c.res} · ${fmt(c.fps, 1)} fps`, 'ok');
   else if (camOn) pill($('cam-state'), 'menyambung…', 'warn');
