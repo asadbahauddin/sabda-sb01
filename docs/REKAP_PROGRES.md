@@ -38,7 +38,7 @@ Keterangan: ✅ selesai & terverifikasi · 🟡 sebagian / perlu dicek · ❌ be
 | BNO055 | 🔧 | **Rusak, harus diganti.** Tidak menjawab di I2C (STM32 & Pi, semua posisi kabel/mode) maupun UART |
 | Ultrasonic HC-SR04 | 🟡 | Baru 1 sensor terpasang dan belum terbaca. Temuan: pin TRIG terbaca di **PC1 (US2)**, bukan PC0 (US1) — cek konektor/jalur PCB |
 | PCA9685 (servo) | ✅ | Terdeteksi sehat di 0x40 (setelah kebocoran V+ → 3,3 V diperbaiki). **Tidak perlu diganti** |
-| Servo pan-tilt MG996R (CH0 pan, CH1 tilt) | 🟡 | Belum dicoba bergerak; coba dari tab Servo |
+| Servo pan-tilt MG996R (CH0 tilt/pitch, CH1 pan/yaw) | 🟡 | Belum dicoba bergerak; coba dari tab Servo |
 | Motor + encoder | ❌ | Uji ditunda sampai board masuk robot (roda diangkat dulu) |
 | YDLIDAR X2 | 🟡 | Driver terpasang & udev siap (`/dev/ydlidar`); belum diuji karena LIDAR belum disambung. 5 V LIDAR dari PCB |
 | Speaker (PCM5102) | ❌ | Perlu overlay I2S di `config.txt` (butuh persetujuan) |

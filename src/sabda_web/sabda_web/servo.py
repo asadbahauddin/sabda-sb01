@@ -1,6 +1,6 @@
 """Servo pan-tilt MG996R lewat PCA9685 di I2C1 Pi (/dev/i2c-1, GPIO2/3, alamat 0x40).
 
-CH0 = pan, CH1 = tilt. 50 Hz, sudut 0..180 derajat dipetakan linear ke pulsa
+CH0 = tilt (pitch), CH1 = pan (yaw). 50 Hz, sudut 0..180 derajat dipetakan linear ke pulsa
 pulse_min_us..pulse_max_us (default 500..2500 us, umum untuk MG996R; dikalibrasi lewat web).
 Tanpa library tambahan: tulis register langsung lewat ioctl I2C_SLAVE.
 """
@@ -17,7 +17,7 @@ OSC_HZ = 25_000_000
 PWM_HZ = 50
 PERIOD_US = 1_000_000 / PWM_HZ
 
-CHANNELS = {'pan': 0, 'tilt': 1}
+CHANNELS = {'pan': 1, 'tilt': 0}       # sesuai pemasangan fisik: CH0 = pitch, CH1 = yaw
 
 
 class ServoPCA9685:
