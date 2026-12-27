@@ -27,3 +27,13 @@ Mahasiswa: Asad, Teknik Mekatronika, Universitas Trunodjoyo Madura.
 4. Kerjakan satu tugas per waktu. Catat semua perubahan sistem di file LOG_SETUP.md.
 5. Gunakan paket resmi/LTS yang stabil, beri tahu kalau ada yang deprecated.
 6. Jawab dalam Bahasa Indonesia.
+
+## KEPUTUSAN
+(2026-12-28, semua poin di bawah DITUNDA, belum dikerjakan)
+1. Validasi ruangan & relokalisasi memakai AprilTag 36h11 (bukan QR). ID 0 = Home, 1 = Ruang Asisten, 2 = Ruang Pak Umam, 3 = Ruang Pak Kusairi, 4 = Ruang Pak Fuad.
+2. Ejaan final "Kusairi" (tujuan: `pak_kusairi`). Kata kunci NLU tetap menerima variasi ucapan: kusairi, kuasairi, kusari, pak kus.
+3. Evaluasi NLU: jalankan B-1 (prompt & skema MBKM di RPi 5) dan B-2 (NLU v2 pada 162 ujaran yang dipetakan ke skema SABDA). Aturan pemetaan `general_command` diusulkan berbasis kata kerja dan WAJIB disetujui sebelum uji dijalankan. Data uji MBKM tidak boleh dipakai menyetel prompt.
+4. Folder evaluasi: `eval/` di repo (`~/sabda_ws/eval/`), dataset uji di-gitignore.
+5. Kamera: node kamera ROS `v4l2_camera` (MJPG) yang membuka kamera; web berlangganan gambarnya.
+6. NLU membaca daftar ruangan dari `ruangan.yaml`, lalu diuji ulang di dev set.
+7. AprilTag: `apriltag_ros` (christianrauch). Kalibrasi kamera tanpa GUI: 20–30 foto papan catur dari Pi, OpenCV `calibrateCamera`, simpan ke format YAML camera_info.

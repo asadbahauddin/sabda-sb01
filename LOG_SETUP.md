@@ -408,3 +408,7 @@ Catatan: Pi juga dipantau beberapa hari ke depan. Kalau masih mati sendiri tanpa
 - LIDAR terpasang dengan 0° menghadap kiri robot (benda di depan tampil di kanan). Koreksi: TF `base_link→laser_frame` yaw +90° (`lidar.launch.py` argumen `yaw`, diisi `LIDAR_YAW` dari `web.launch.py`) dan tampilan web memakai sudut yang sama. Terverifikasi `tf2_echo`: RPY [0, 0, 90°]. Opsi "Putar 180°" dihapus.
 - BNO055 kembali tidak terdeteksi (`err=0`, tak ada ACK di 0x28/0x29) setelah kabel dipindah; menunggu pengecekan PS0/PS1, VIN, SDA/SCL oleh user.
 - Koreksi lanjutan LIDAR: setelah yaw +90° kiri-kanan masih terbalik (data X2 tercermin). Perbaikan: `inverted: true` di `ydlidar_x2.yaml` dan yaw TF −90°. Verifikasi: profil scan baru cocok dengan profil lama yang dicerminkan (selisih rata-rata 0,175 m vs 2,19 m tanpa cermin); `tf2_echo` RPY [0, 0, −90°].
+
+## 2026-12-28 — Keputusan AprilTag, evaluasi NLU, kamera (DITUNDA)
+- Dicatat di CLAUDE.md bagian "KEPUTUSAN": AprilTag 36h11 (ID 0 Home, 1 Ruang Asisten, 2 Pak Umam, 3 Pak Kusairi, 4 Pak Fuad); ejaan final "Kusairi" (`pak_kusairi`, kata kunci kusairi/kuasairi/kusari/pak kus); evaluasi B-1 + B-2 dengan aturan pemetaan `general_command` disetujui dulu; folder `eval/` di repo, dataset uji di-gitignore; kamera lewat node `v4l2_camera` (MJPG); daftar ruangan NLU dari `ruangan.yaml`; `apriltag_ros` (christianrauch); kalibrasi kamera tanpa GUI (OpenCV `calibrateCamera` → YAML camera_info).
+- Belum ada perubahan sistem untuk poin-poin ini (ditunda).
