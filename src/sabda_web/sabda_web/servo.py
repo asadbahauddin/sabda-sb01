@@ -1,6 +1,8 @@
 """Servo pan-tilt MG996R lewat PCA9685 di I2C1 Pi (/dev/i2c-1, GPIO2/3, alamat 0x40).
 
-CH0 = tilt (pitch), CH1 = pan (yaw). 50 Hz, sudut 0..180 derajat dipetakan linear ke pulsa
+CH0 = tilt (pitch), CH1 = pan (yaw). Arah (diamati): pan 0° = kiri, 180° = kanan; tilt 0° = atas,
+180° = bawah (90° = lurus ke depan). Untuk TF kamera (REP-103: yaw + = kiri, pitch + = menunduk):
+yaw_rad = -(pan - 90°), pitch_rad = +(tilt - 90°). 50 Hz, sudut 0..180 derajat dipetakan linear ke pulsa
 pulse_min_us..pulse_max_us (default 500..2500 us, umum untuk MG996R; dikalibrasi lewat web).
 Tanpa library tambahan: tulis register langsung lewat ioctl I2C_SLAVE.
 """

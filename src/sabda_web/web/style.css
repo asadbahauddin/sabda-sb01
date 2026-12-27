@@ -123,3 +123,4 @@ canvas.lidar { width: 100%; aspect-ratio: 1; display: block; background: var(--b
   background: var(--card); color: var(--ink); }
 #tab-net tbody tr { cursor: pointer; }
 #tab-net tbody tr:hover td { background: var(--line); }
+.scale { display: flex; justify-content: space-between; margin: -4px 0 8px; }
