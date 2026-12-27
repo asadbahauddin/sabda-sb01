@@ -102,3 +102,24 @@ canvas.lidar { width: 100%; aspect-ratio: 1; display: block; background: var(--b
 .cam { aspect-ratio: 4 / 3; background: #000; border-radius: 10px; overflow: hidden; display: grid;
        place-items: center; color: #9aa3ad; font-size: 13px; }
 .cam img { width: 100%; height: 100%; object-fit: contain; }
+
+/* tegangan aki saat hidup vs sekarang */
+.sesi-aki { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0 4px; }
+.sesi-aki div { background: var(--line); border-radius: 8px; padding: 6px 8px; display: flex; flex-direction: column; }
+.sesi-aki b { font-size: 17px; font-variant-numeric: tabular-nums; }
+.tbl { width: 100%; border-collapse: collapse; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.tbl th, .tbl td { text-align: left; padding: 4px 6px 4px 0; border-top: 1px solid var(--line); }
+.tbl th { color: var(--muted); font-weight: 500; }
+@media (max-width: 420px) { .sesi-aki { grid-template-columns: repeat(2, 1fr); } }
+
+/* konektivitas */
+.sig { display: inline-block; width: 46px; height: 14px; vertical-align: middle; }
+.sig i { display: inline-block; width: 8px; margin-right: 2px; background: var(--line); border-radius: 2px; vertical-align: bottom; }
+.sig i.on { background: currentColor; }
+.form { display: grid; gap: 8px; margin: 10px 0; }
+.form label { display: flex; flex-direction: column; gap: 3px; font-size: 14px; }
+.form label.small { flex-direction: row; align-items: center; gap: 6px; }
+.form input:not([type=checkbox]) { font: inherit; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--card); color: var(--ink); }
+#tab-net tbody tr { cursor: pointer; }
+#tab-net tbody tr:hover td { background: var(--line); }

@@ -21,8 +21,10 @@ from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 
 from sabda_web.audio import STEP_PCT, Speaker
+from sabda_web.aki_sesi import SesiAki, boot_id, uptime_s
 from sabda_web.battery_guard import BatteryGuard
 from sabda_web.camera import Camera
+from sabda_web.jaringan import BACA_S, Jaringan
 from sabda_web.gerak import GERAK, GerakTerukur, Kalibrasi, Opsi, tanda_dari_uji
 from sabda_web.ros_gateway import RosGateway
 from sabda_web.servo import CHANNELS, ServoPCA9685
@@ -68,7 +70,7 @@ def load_password() -> str:
 
 
 def create_app(gw: RosGateway, password: str, servo: ServoPCA9685, motor_max_pm: int,
-               speaker: Speaker, guard: BatteryGuard, camera: Camera) -> FastAPI:
+               speaker: Speaker, guard: BatteryGuard, camera: Camera, sesi: SesiAki) -> FastAPI:
     app = FastAPI(title='SABDA web', docs_url=None, redoc_url=None, openapi_url=None)
     sessions: dict = {}
     sysmon = SysMon()
@@ -177,7 +179,9 @@ def create_app(gw: RosGateway, password: str, servo: ServoPCA9685, motor_max_pm:
             batt.update(pct=data['pct'] if fresh else None, info=data['info'] if fresh else '')
             now = time.monotonic()
             guard.feed(now, data['v'] if fresh else None)
+            sesi.feed(guard.avg, motor['moving'] or g['obj'] is not None, uptime_s(), time.time())
             if guard.should_shutdown(now):
+                sesi.tutup('shutdown_aki', uptime_s(), time.time())
                 log.error(f'Aki kritis: rata-rata {guard.avg:.2f} V < {guard.crit_v} V selama '
                           f'{guard.hold_s:.0f} s -> Pi dimatikan')
                 gw.estop()
@@ -189,8 +193,45 @@ def create_app(gw: RosGateway, password: str, servo: ServoPCA9685, motor_max_pm:
                 if r.returncode != 0:
                     log.error(f'Shutdown otomatis gagal: {r.stderr.strip()}')
 
+    # ---------------------------------------------------------- konektivitas
+    net = Jaringan()
+    net_lock = asyncio.Lock()          # satu operasi pembantu WiFi pada satu waktu
+
+    async def net_loop():
+        await asyncio.to_thread(net.muat_tersimpan)
+        while True:
+            await asyncio.to_thread(net.baca)
+            await asyncio.sleep(BACA_S)
+
+    async def wifi_cmd(cmd, msg):
+        """Perintah WiFi. Mengubah jaringan wajib password web. Password WiFi tidak pernah dicatat."""
+        log = gw.get_logger()
+        if net_lock.locked():
+            return 'Operasi WiFi lain sedang berjalan'
+        ssid = str(msg.get('ssid', ''))
+        if cmd in ('wifi_add', 'wifi_hapus', 'wifi_sambung'):
+            if not hmac.compare_digest(str(msg.get('web_pw', '')).encode(), password.encode()):
+                await asyncio.sleep(1.0)
+                return 'Password web salah'
+        async with net_lock:
+            if cmd == 'wifi_scan':
+                h = await asyncio.to_thread(net.scan)
+                return None if h.get('ok') else h.get('pesan')
+            if cmd == 'wifi_list':
+                h = await asyncio.to_thread(net.muat_tersimpan)
+            elif cmd == 'wifi_add':
+                h = await asyncio.to_thread(net.tambah, ssid, str(msg.get('wifi_pw', '')))
+                log.info(f'WiFi: simpan {ssid!r} -> {h.get("ok")}')
+            elif cmd == 'wifi_hapus':
+                h = await asyncio.to_thread(net.hapus, ssid)
+                log.info(f'WiFi: hapus {ssid!r} -> {h.get("ok")}')
+            else:
+                h = await asyncio.to_thread(net.sambung, ssid, bool(msg.get('perlu_internet', True)))
+                log.warn(f'WiFi: pindah ke {ssid!r} -> {h.get("pesan")}')
+        return h.get('pesan') if h.get('pesan') else (None if h.get('ok') else 'Gagal')
+
     def snapshot_battery():
-        return {**guard.snapshot(time.monotonic()), **batt}
+        return {**guard.snapshot(time.monotonic()), **batt, 'sesi': sesi.snapshot(guard.avg)}
 
     # ----------------------------------------------------- uji motor (deadman)
     motor = {'owner': None, 'last': 0.0, 'moving': False}
@@ -211,6 +252,7 @@ def create_app(gw: RosGateway, password: str, servo: ServoPCA9685, motor_max_pm:
         asyncio.create_task(deadman())
         asyncio.create_task(gerak_loop())
         asyncio.create_task(battery_loop())
+        asyncio.create_task(net_loop())
 
     def clamp_pm(v):
         return max(-motor_max_pm, min(motor_max_pm, int(float(v))))
@@ -447,6 +489,8 @@ def create_app(gw: RosGateway, password: str, servo: ServoPCA9685, motor_max_pm:
                 motor_stop()
             gw.estop(on)
             gw.get_logger().warn(f"E-STOP {'aktif' if on else 'di-reset'} dari web")
+        elif isinstance(cmd, str) and cmd.startswith('wifi_'):
+            return await wifi_cmd(cmd, msg)
         elif cmd == 'enc_reset':
             gw.encoder_reset()
         elif cmd == 'servo':
@@ -503,7 +547,7 @@ def create_app(gw: RosGateway, password: str, servo: ServoPCA9685, motor_max_pm:
                             'motor': {'max_pm': motor_max_pm, 'mine': motor['owner'] == me,
                                       'moving': motor['moving']},
                             'gerak': snapshot_gerak(), 'battery': snapshot_battery(),
-                            'camera': camera.snapshot()})
+                            'camera': camera.snapshot(), 'net': net.snapshot()})
                 await asyncio.sleep(1.0 / PUSH_HZ)
 
         task = asyncio.create_task(pusher())
@@ -546,15 +590,25 @@ def main():
         auto_shutdown=bool(gw.declare_parameter('batt_auto_shutdown', True).value))
     camera = Camera(device=int(gw.declare_parameter('camera_device', 0).value),
                     config_path=Path.home() / '.config' / 'sabda' / 'kamera.json')
+    sesi = SesiAki(Path.home() / '.local' / 'share' / 'sabda' / 'aki_sesi.csv',
+                   boot_id(), uptime_s(), time.time())
     servo = ServoPCA9685(bus=int(gw.declare_parameter('servo_i2c_bus', 1).value),
                          addr=int(gw.declare_parameter('servo_i2c_addr', 0x40).value))
     spin = threading.Thread(target=rclpy.spin, args=(gw,), daemon=True)
     spin.start()
     gw.get_logger().info(f'Web SABDA di http://{host}:{port}')
     try:
-        uvicorn.run(create_app(gw, password, servo, motor_max_pm, Speaker(AUDIO_PATH), guard, camera),
+        uvicorn.run(create_app(gw, password, servo, motor_max_pm, Speaker(AUDIO_PATH), guard, camera, sesi),
                     host=host, port=port, log_level='warning')
     finally:
+        # Pi sedang dimatikan normal (bukan sekadar restart layanan web) -> sesi aki ditutup rapi
+        try:
+            st = subprocess.run(['systemctl', 'is-system-running'], capture_output=True, text=True,
+                                timeout=3).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            st = ''
+        if st == 'stopping' and sesi.cur['status'] == 'berjalan':
+            sesi.tutup('shutdown', uptime_s(), time.time())
         # Urutan penting: hentikan spin dulu, baru hancurkan node. Kalau terbalik proses
         # abort ("terminate called") dan bisa meninggalkan shared memory DDS yang basi.
         if rclpy.ok():

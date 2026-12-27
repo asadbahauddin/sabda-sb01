@@ -150,6 +150,33 @@ window.addEventListener('resize', () => lastBatt && drawBatt(lastBatt));
 const BATT_STATE = { ok: ['normal', 'ok', 't-ok'], rendah: ['rendah — charge', 'warn', 't-warn'],
   kritis: ['kritis', 'bad', 't-bad'], tidak_valid: ['bacaan tidak valid', 'bad', ''],
   tidak_ada_data: ['tidak ada data', 'bad', ''] };
+const SESI_SELESAI = { berjalan: 'berjalan', shutdown: 'shutdown', shutdown_aki: 'shutdown (aki kritis)', putus: 'putus' };
+let sesiRiwayatKey = '';
+function renderSesiAki(s, vNow) {
+  if (!s) return;
+  $('sa-awal').textContent = s.awal_v === null ? 'menunggu…' : fmt(s.awal_v, 2) + ' V';
+  $('sa-jam').textContent = s.mulai ? s.mulai.slice(11, 16) : '';
+  $('sa-kini').textContent = vNow === null ? '–' : fmt(vNow, 2) + ' V';
+  const tr = $('sa-turun');
+  tr.textContent = s.turun_v === null ? '–' : (s.turun_v >= 0 ? '−' : '+') + fmt(Math.abs(s.turun_v), 2) + ' V';
+  tr.className = s.turun_v !== null && s.turun_v > 1.0 ? 't-warn' : '';
+  $('sa-lama').textContent = dur(s.durasi_s);
+  const key = JSON.stringify(s.riwayat);
+  if (key === sesiRiwayatKey) return;
+  sesiRiwayatKey = key;
+  const tb = $('sa-riwayat'); tb.textContent = '';
+  if (!s.riwayat.length) { tb.innerHTML = '<tr><td colspan="6" class="muted">belum ada</td></tr>'; return; }
+  for (const r of s.riwayat) {
+    const row = document.createElement('tr');
+    const v = x => x === '' ? '–' : fmt(Number(x), 2);
+    [r.mulai.slice(5, 16), v(r.v_awal), v(r.v_akhir), v(r.v_min), dur(Number(r.durasi_s || 0)),
+     SESI_SELESAI[r.status] || r.status].forEach((txt, i) => {
+      const td = document.createElement('td'); td.textContent = txt;
+      if (i === 5 && r.status === 'putus') td.className = 't-warn';
+      row.appendChild(td); });
+    tb.appendChild(row);
+  }
+}
 function renderBattery(t, b) {
   if (!b) return;
   lastBatt = b;
@@ -165,6 +192,7 @@ function renderBattery(t, b) {
     : b.shutdown_triggered ? 'DIPICU — Pi sedang dimatikan'
     : b.shutdown_in_s !== null ? `Pi mati dalam ${b.shutdown_in_s} s` : `aktif (< ${fmt(b.crit_v, 1)} V selama 30 s)`;
   $('batt-raw').textContent = b.info || '–';
+  renderSesiAki(b.sesi, b.avg_v);
   if (b.avg_v !== null && t - lastBattT >= 2) { lastBattT = t; battHist.push([t, b.avg_v]);
     while (battHist.length && t - battHist[0][0] > BATT_HIST_S) battHist.shift(); }
   drawBatt(b);
@@ -265,6 +293,7 @@ function render(s) {
   renderBattery(s.t, s.battery);
   renderLidar(s.lidar);
   renderCamera(s.camera);
+  renderNet(s.net);
 }
 
 // ----------------------------------------------------------- websocket
@@ -338,10 +367,11 @@ $('confirm-yes').addEventListener('click', async () => {
 const HOLD_MS = 100;                  // kirim ulang perintah selama tombol ditahan (server deadman 0,5 s)
 let maxPct = 30, holdTimer = null, holdFn = null, noticeTimer = null;
 function showNotice(text) {
-  const el = document.querySelector('#tab-servo.active') ? $('sv-msg') : $('m-msg');
+  const el = document.querySelector('#tab-servo.active') ? $('sv-msg')
+    : document.querySelector('#tab-net.active') ? $('nw-msg') : $('m-msg');
   el.textContent = text;
   clearTimeout(noticeTimer);
-  noticeTimer = setTimeout(() => { $('m-msg').textContent = ''; $('sv-msg').textContent = ''; }, 4000);
+  noticeTimer = setTimeout(() => { ['m-msg', 'sv-msg', 'nw-msg'].forEach(i => { $(i).textContent = ''; }); }, 6000);
 }
 const pm = (pct) => Math.round(pct * 10);           // persen -> per mil
 function dirCmd(dir) {
@@ -569,3 +599,78 @@ $('spk-say').addEventListener('click', () => sendCmd({ cmd: 'spk_say', text: $('
 [['spk-kal-naik', 'naik'], ['spk-kal-turun', 'turun'], ['spk-kal-uji', 'uji'], ['spk-kal-aman', 'batas_aman'],
  ['spk-kal-pecah', 'batas_pecah'], ['spk-kal-reset', 'reset']].forEach(([id, aksi]) =>
   $(id).addEventListener('click', () => sendCmd({ cmd: 'spk_kal', aksi })));
+
+// ----------------------------------------------------------- jaringan
+const NW_CLS = { 'sangat baik': 'ok', 'baik': 'ok', 'cukup': 'warn', 'buruk': 'bad', 'sangat buruk': 'bad',
+  'tidak tersambung': 'bad' };
+let nwScanKey = '', nwSavedKey = '';
+function nwRows(tb, rows, cols, empty) {
+  tb.textContent = '';
+  if (!rows || !rows.length) {
+    const tr = document.createElement('tr'), td = document.createElement('td');
+    td.colSpan = cols; td.className = 'muted'; td.textContent = empty; tr.appendChild(td); tb.appendChild(tr); return;
+  }
+  for (const [ssid, cells, cls] of rows) {
+    const tr = document.createElement('tr');
+    cells.forEach((c, i) => { const td = document.createElement('td'); td.textContent = c;   // SSID = teks, bukan HTML
+      if (i === 1 && cls) td.className = cls; tr.appendChild(td); });
+    tr.addEventListener('click', () => { $('nw-f-ssid').value = ssid; });
+    tb.appendChild(tr);
+  }
+}
+function renderNet(n) {
+  if (!n || !n.wifi) return;
+  const w = n.wifi;
+  pill($('nw-state'), w.label, NW_CLS[w.label] || '');
+  $('nw-dbm').textContent = w.tersambung && w.dbm !== undefined ? w.dbm : '–';
+  const bar = $('nw-bar'); bar.className = 'sig ' + (w.bar >= 3 ? 't-ok' : w.bar === 2 ? 't-warn' : 't-bad');
+  bar.querySelectorAll('i').forEach((d, i) => d.classList.toggle('on', w.tersambung && i < Math.max(1, w.bar)));
+  $('nw-ssid').textContent = w.tersambung ? w.ssid : 'tidak tersambung';
+  $('nw-band').textContent = w.tersambung ? `${w.ghz} GHz · ${w.tx_mbit ?? '–'} Mbit/s` : '–';
+  $('nw-ip').textContent = (w.ip || []).join(', ') || '–';
+  const p = n.ping || {};
+  $('nw-ping').textContent = p.gateway ? (p.ms === null ? 'tidak menjawab' : `${fmt(p.ms, 1)} ms`)
+    + (p.median_ms !== null ? ` (median ${fmt(p.median_ms, 1)})` : '') : 'tidak ada router';
+  $('nw-loss').textContent = p.hilang_pct === null || p.hilang_pct === undefined ? '–' : p.hilang_pct + ' %';
+  $('nw-loss').className = p.hilang_pct > 10 ? 't-bad' : p.hilang_pct > 0 ? 't-warn' : '';
+  $('nw-eth').textContent = n.eth.kabel ? 'kabel terpasang · ' + (n.eth.ip.join(', ') || 'tanpa IP')
+    : 'kabel tidak terpasang' + (n.eth.ip.length ? ' · ' + n.eth.ip.join(', ') : '');
+  $('nw-ts').textContent = (n.tailscale || []).join(', ') || 'tidak aktif';
+  const a = n.aksi;
+  if (!n.helper) { pill($('nw-aksi'), 'pembantu belum terpasang', 'bad'); $('nw-aksi-txt').textContent = ''; }
+  else if (!a) { pill($('nw-aksi'), 'siap', 'ok'); $('nw-aksi-txt').textContent = ''; }
+  else {
+    const lbl = { berjalan: ['berpindah…', 'warn'], berhasil: ['berhasil', 'ok'], gagal: ['gagal', 'bad'] }[a.state] || [a.state, ''];
+    pill($('nw-aksi'), lbl[0], lbl[1]);
+    const jam = new Date(a.t * 1000).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    $('nw-aksi-txt').textContent = a.state === 'gagal' ? `${jam} · ke '${a.ssid}': ${a.pesan}`
+      : `${jam} · '${a.semula || '–'}' → '${a.ssid}'`;
+  }
+  $('nw-scan-t').textContent = n.scan_t ? 'scan ' + new Date(n.scan_t * 1000).toLocaleTimeString('id-ID') : '';
+  const sk = JSON.stringify(n.scan);
+  if (sk !== nwScanKey) { nwScanKey = sk;
+    if (n.scan) nwRows($('nw-scan-list'), n.scan.map(x => { const [l] = label_dbm(x.dbm);
+      return [x.ssid, [x.ssid, `${x.dbm} dBm · ${l}`, `${x.ghz} GHz`, x.keamanan], NW_CLS[l]]; }), 4, 'tidak ada jaringan'); }
+  const vk = JSON.stringify(n.tersimpan);
+  if (vk !== nwSavedKey) { nwSavedKey = vk;
+    nwRows($('nw-saved'), (n.tersimpan || []).map(x => [x.ssid, [x.ssid, x.berpassword ? 'ada' : 'terbuka',
+      x.dari_web ? 'web' : x.file]]), 3, n.tersimpan ? 'belum ada' : '–'); }
+}
+function label_dbm(d) {
+  return d >= -60 ? ['sangat baik'] : d >= -67 ? ['baik'] : d >= -75 ? ['cukup'] : d >= -80 ? ['buruk'] : ['sangat buruk'];
+}
+function nwForm(cmd, perluPw) {
+  const ssid = $('nw-f-ssid').value.trim(), web = $('nw-f-web').value;
+  if (!ssid) { showNotice('Isi SSID dulu (klik baris hasil scan / tersimpan)'); return; }
+  if (perluPw && !web) { showNotice('Isi password web untuk konfirmasi'); return; }
+  const msg = { cmd, ssid, web_pw: web };
+  if (cmd === 'wifi_add') msg.wifi_pw = $('nw-f-pw').value;
+  if (cmd === 'wifi_sambung') msg.perlu_internet = $('nw-f-inet').checked;
+  sendCmd(msg);
+  $('nw-f-web').value = '';
+  if (cmd === 'wifi_add') $('nw-f-pw').value = '';
+}
+$('nw-scan').addEventListener('click', () => { if (sendCmd({ cmd: 'wifi_scan' })) showNotice('Memindai…'); });
+$('nw-add').addEventListener('click', () => nwForm('wifi_add', true));
+$('nw-connect').addEventListener('click', () => nwForm('wifi_sambung', true));
+$('nw-del').addEventListener('click', () => nwForm('wifi_hapus', true));

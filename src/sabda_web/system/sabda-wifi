@@ -1,0 +1,258 @@
+#!/usr/bin/python3 -I
+"""Pembantu WiFi SABDA (dijalankan root lewat sudo oleh layanan web; satu-satunya perintah yang diizinkan).
+
+  sabda-wifi scan                 daftar jaringan sekitar (JSON)
+  sabda-wifi list                 jaringan tersimpan di netplan, tanpa password (JSON)
+  sabda-wifi add SSID             simpan permanen; password dibaca dari stdin (kosong = jaringan terbuka)
+  sabda-wifi delete SSID          hapus (hanya yang ditambah lewat web, bukan jaringan yang sedang dipakai)
+  sabda-wifi connect SSID [--tanpa-internet]
+                                  pindah sekarang dengan pengaman: kalau dalam 45 s tidak tersambung
+                                  (dan internet tidak terjangkau), kembali otomatis ke jaringan semula.
+
+Jaringan dari web disimpan di /etc/netplan/70-sabda-wifi.yaml (600). File netplan lain tidak diubah.
+Hasil "connect" ditulis ke /run/sabda-wifi/hasil.json (tanpa password).
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+import yaml
+
+IFACE = "wlan0"
+NETPLAN_DIR = "/etc/netplan"
+FILE = os.path.join(NETPLAN_DIR, "70-sabda-wifi.yaml")
+STATUS_DIR = "/run/sabda-wifi"
+STATUS = os.path.join(STATUS_DIR, "hasil.json")
+TUNGGU_S, KEMBALI_S = 45, 40
+LARANG = re.compile(r'["\\\x00-\x1f\x7f]')
+
+
+def keluar(obj, kode=0):
+    print(json.dumps(obj))
+    sys.exit(kode)
+
+
+def gagal(pesan):
+    keluar({"ok": False, "pesan": pesan}, 1)
+
+
+def run(*a, timeout=20, **kw):
+    return subprocess.run(list(a), capture_output=True, text=True, timeout=timeout, **kw)
+
+
+def wpa(*a):
+    return run("wpa_cli", "-i", IFACE, *a, timeout=10).stdout
+
+
+def cek_ssid(s):
+    if not 1 <= len(s.encode()) <= 32 or LARANG.search(s):
+        gagal("SSID harus 1-32 byte, tanpa tanda kutip, backslash, atau karakter kontrol")
+
+
+def cek_password(p):
+    if p and (not 8 <= len(p) <= 63 or not p.isascii() or LARANG.search(p)):
+        gagal("Password WPA harus 8-63 karakter ASCII, tanpa tanda kutip atau backslash")
+
+
+def wpa_status():
+    d = {}
+    for line in wpa("status").splitlines():
+        if "=" in line:
+            k, v = line.split("=", 1)
+            d[k] = v
+    return d
+
+
+# ------------------------------------------------------------------ netplan
+def tersimpan():
+    hasil = []
+    for nama in sorted(os.listdir(NETPLAN_DIR)):
+        if not nama.endswith(".yaml"):
+            continue
+        path = os.path.join(NETPLAN_DIR, nama)
+        try:
+            with open(path) as f:
+                d = yaml.safe_load(f) or {}
+        except (OSError, yaml.YAMLError):
+            continue
+        aps = (((d.get("network") or {}).get("wifis") or {}).get(IFACE) or {}).get("access-points") or {}
+        for ssid, cfg in aps.items():
+            auth = (cfg or {}).get("auth") or {}
+            hasil.append({"ssid": str(ssid), "file": nama, "dari_web": path == FILE,
+                          "berpassword": bool(auth.get("password") or (cfg or {}).get("password"))})
+    return hasil
+
+
+def baca_file():
+    try:
+        with open(FILE) as f:
+            d = yaml.safe_load(f) or {}
+    except FileNotFoundError:
+        d = {}
+    d.setdefault("network", {}).setdefault("version", 2)
+    w = d["network"].setdefault("wifis", {}).setdefault(IFACE, {})
+    w.setdefault("access-points", {})
+    return d
+
+
+def tulis_dan_terapkan(d):
+    lama = None
+    if os.path.exists(FILE):
+        with open(FILE) as f:
+            lama = f.read()
+    tmp = FILE + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        yaml.safe_dump(d, f, default_flow_style=False, allow_unicode=True)
+    os.replace(tmp, FILE)
+    r = run("netplan", "generate")
+    if r.returncode != 0:
+        if lama is None:
+            os.remove(FILE)
+        else:
+            fd = os.open(FILE, os.O_WRONLY | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w") as f:
+                f.write(lama)
+        run("netplan", "generate")
+        gagal("netplan menolak konfigurasi, perubahan dibatalkan")
+    wpa("reconfigure")          # muat ulang daftar jaringan (koneksi bisa putus 2-5 s)
+
+
+# ------------------------------------------------------------------ perintah
+def cmd_scan():
+    wpa("scan")
+    time.sleep(4)
+    terbaik = {}
+    for line in wpa("scan_results").splitlines()[1:]:
+        p = line.split("\t")
+        if len(p) < 5 or not p[4] or "\\x00" in p[4]:
+            continue
+        try:
+            freq, sig = int(p[1]), int(p[2])
+        except ValueError:
+            continue
+        fl = p[3]
+        aman = ("enterprise" if "EAP" in fl else "WPA3" if "SAE" in fl
+                else "WPA/WPA2" if ("WPA" in fl or "RSN" in fl) else "WEP" if "WEP" in fl else "terbuka")
+        ssid = p[4]
+        if ssid not in terbaik or sig > terbaik[ssid]["dbm"]:
+            terbaik[ssid] = {"ssid": ssid, "dbm": sig, "ghz": 5 if freq > 4000 else 2.4, "keamanan": aman}
+    keluar({"ok": True, "jaringan": sorted(terbaik.values(), key=lambda x: -x["dbm"])})
+
+
+def cmd_add(ssid):
+    cek_ssid(ssid)
+    pw = sys.stdin.readline().rstrip("\n")
+    cek_password(pw)
+    d = baca_file()
+    d["network"]["wifis"][IFACE]["access-points"][ssid] = (
+        {"auth": {"key-management": "psk", "password": pw}} if pw else {})
+    tulis_dan_terapkan(d)
+    keluar({"ok": True, "pesan": f"'{ssid}' tersimpan"})
+
+
+def cmd_delete(ssid):
+    cek_ssid(ssid)
+    if wpa_status().get("ssid") == ssid:
+        gagal("Jaringan yang sedang dipakai tidak bisa dihapus")
+    d = baca_file()
+    aps = d["network"]["wifis"][IFACE]["access-points"]
+    if ssid not in aps:
+        gagal("Hanya jaringan yang ditambah lewat web yang bisa dihapus")
+    del aps[ssid]
+    tulis_dan_terapkan(d)
+    keluar({"ok": True, "pesan": f"'{ssid}' dihapus"})
+
+
+def tulis_status(**kw):
+    os.makedirs(STATUS_DIR, mode=0o755, exist_ok=True)
+    tmp = STATUS + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump({**kw, "t": time.time()}, f)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, STATUS)
+
+
+def tersambung(ssid, perlu_internet):
+    st = wpa_status()
+    if st.get("wpa_state") != "COMPLETED" or st.get("ssid") != ssid:
+        return False
+    r = run("ip", "-j", "route", "show", "default", "dev", IFACE, timeout=5)
+    try:
+        gw = json.loads(r.stdout or "[]")[0]["gateway"]
+    except (ValueError, IndexError, KeyError):
+        return False
+    if run("ping", "-n", "-c1", "-W2", gw, timeout=5).returncode != 0:
+        return False
+    return not perlu_internet or run("ping", "-n", "-c1", "-W2", "1.1.1.1", timeout=5).returncode == 0
+
+
+def tunggu(ssid, batas, perlu_internet):
+    akhir = time.time() + batas
+    while time.time() < akhir:
+        if tersambung(ssid, perlu_internet):
+            return True
+        time.sleep(2)
+    return False
+
+
+def cmd_connect(ssid, perlu_internet):
+    cek_ssid(ssid)
+    ids = {}
+    for line in wpa("list_networks").splitlines()[1:]:
+        p = line.split("\t")
+        if len(p) >= 2:
+            ids[p[1]] = p[0]
+    if ssid not in ids:
+        gagal("Jaringan belum tersimpan")
+    semula = wpa_status().get("ssid", "")
+    if semula == ssid:
+        keluar({"ok": True, "pesan": f"Sudah tersambung ke '{ssid}'"})
+    if os.fork():                       # proses induk langsung menjawab web
+        keluar({"ok": True, "pesan": f"Berpindah ke '{ssid}' (koneksi web akan putus sebentar)"})
+    os.setsid()
+    if os.fork():
+        os._exit(0)
+    nul = os.open(os.devnull, os.O_RDWR)
+    for fd in (0, 1, 2):
+        os.dup2(nul, fd)
+    tulis_status(state="berjalan", ssid=ssid, semula=semula)
+    time.sleep(1.5)                     # beri waktu jawaban web terkirim sebelum WiFi berpindah
+    wpa("select_network", ids[ssid])
+    if tunggu(ssid, TUNGGU_S, perlu_internet):
+        wpa("enable_network", "all")    # jaringan lain tetap boleh dipakai otomatis di boot berikutnya
+        tulis_status(state="berhasil", ssid=ssid, semula=semula)
+        os._exit(0)
+    wpa("enable_network", "all")
+    if semula in ids:
+        wpa("select_network", ids[semula])
+    else:
+        wpa("reassociate")
+    ok = tunggu(semula, KEMBALI_S, False) if semula else False
+    wpa("enable_network", "all")
+    tulis_status(state="gagal", ssid=ssid, semula=semula, kembali=ok,
+                 pesan=("tidak tersambung" if not perlu_internet else "tidak tersambung / tanpa internet")
+                 + (f", kembali ke '{semula}'" if ok else ", gagal kembali: cek LAN atau 192.168.50.2"))
+    os._exit(0)
+
+
+def main():
+    a = sys.argv[1:]
+    if a == ["scan"]:
+        cmd_scan()
+    if a == ["list"]:
+        keluar({"ok": True, "tersimpan": tersimpan(), "aktif": wpa_status().get("ssid", "")})
+    if len(a) == 2 and a[0] == "add":
+        cmd_add(a[1])
+    if len(a) == 2 and a[0] == "delete":
+        cmd_delete(a[1])
+    if len(a) in (2, 3) and a[0] == "connect" and a[2:] in ([], ["--tanpa-internet"]):
+        cmd_connect(a[1], perlu_internet=not a[2:])
+    gagal("Perintah tidak dikenal")
+
+
+if __name__ == "__main__":
+    main()

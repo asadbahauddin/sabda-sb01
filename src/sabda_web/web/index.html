@@ -15,6 +15,7 @@
     <button data-tab="motor">Uji Motor</button>
     <button data-tab="servo">Servo</button>
     <button data-tab="speaker">Speaker</button>
+    <button data-tab="net">Jaringan</button>
     <button data-tab="nav">Navigasi &amp; Log</button>
   </nav>
   <div class="right"><span id="conn" class="pill bad">terputus</span>
@@ -53,12 +54,23 @@
       <canvas id="batt-chart" height="90" aria-label="Grafik tegangan aki 10 menit"></canvas>
       <p class="muted small">Rata-rata 10 s · hijau ≥ <span id="batt-warn">24,4</span> V · kuning di bawahnya ·
         merah &lt; <span id="batt-crit">23,5</span> V (LVD memutus di 23 V)</p>
+      <div class="sesi-aki">
+        <div><span class="muted small">Saat hidup</span><b id="sa-awal">–</b><span class="muted small" id="sa-jam"></span></div>
+        <div><span class="muted small">Sekarang</span><b id="sa-kini">–</b></div>
+        <div><span class="muted small">Turun</span><b id="sa-turun">–</b></div>
+        <div><span class="muted small">Hidup</span><b id="sa-lama">–</b></div>
+      </div>
       <table class="kv">
         <tr><th>Sesaat</th><td id="batt-now">–</td></tr>
         <tr><th>Terendah 10 menit</th><td id="batt-min">–</td></tr>
         <tr><th>Shutdown otomatis</th><td id="batt-auto">–</td></tr>
         <tr><th>Mentah</th><td id="batt-raw" class="small">–</td></tr>
       </table>
+      <details class="small"><summary>Riwayat sesi (5 terakhir)</summary>
+        <table class="tbl small"><thead><tr><th>Hidup</th><th>Awal</th><th>Akhir</th><th>Min</th><th>Lama</th><th>Selesai</th></tr></thead>
+          <tbody id="sa-riwayat"><tr><td colspan="6" class="muted">belum ada</td></tr></tbody></table>
+        <p class="muted">Tegangan awal = rata-rata 10 s pertama saat motor diam. "putus" = daya hilang tanpa shutdown (biasanya LVD / aki habis).</p>
+      </details>
     </div>
     <div class="card">
       <h2>STM32</h2>
@@ -350,6 +362,53 @@
     </div>
   </div>
 </section>
+<section id="tab-net" class="tab">
+  <div class="grid">
+    <div class="card">
+      <h2>WiFi <span id="nw-state" class="pill">–</span></h2>
+      <div class="big"><span id="nw-dbm">–</span><small> dBm</small>
+        <span class="sig" id="nw-bar"><i style="height:4px"></i><i style="height:7px"></i><i style="height:10px"></i><i style="height:14px"></i></span></div>
+      <table class="kv">
+        <tr><th>Jaringan</th><td id="nw-ssid">–</td></tr>
+        <tr><th>Pita / kecepatan link</th><td id="nw-band">–</td></tr>
+        <tr><th>IP WiFi</th><td id="nw-ip" class="mono">–</td></tr>
+        <tr><th>Ping ke router</th><td id="nw-ping">–</td></tr>
+        <tr><th>Paket hilang (1 menit)</th><td id="nw-loss">–</td></tr>
+        <tr><th>Ethernet</th><td id="nw-eth">–</td></tr>
+        <tr><th>Tailscale</th><td id="nw-ts" class="mono">–</td></tr>
+      </table>
+      <p class="muted small">Diperbarui tiap 5 s (ringan, tanpa memindai). ≥ −60 sangat baik · −67 baik · −75 cukup ·
+        −80 buruk · di bawahnya sangat buruk (kontrol web bisa putus).<br>
+        Tanpa WiFi: sambungkan kabel LAN langsung ke laptop, atur IP laptop 192.168.50.1 / 255.255.255.0,
+        lalu buka <span class="mono">http://192.168.50.2:8080</span> atau <span class="mono">ssh asad@192.168.50.2</span>.</p>
+    </div>
+    <div class="card">
+      <h2>Atur WiFi <span id="nw-aksi" class="pill">–</span></h2>
+      <p id="nw-aksi-txt" class="small muted"></p>
+      <button id="nw-scan" class="btn">Scan jaringan sekitar</button> <span id="nw-scan-t" class="muted small"></span>
+      <table class="tbl small"><thead><tr><th>SSID</th><th>Sinyal</th><th>Pita</th><th>Keamanan</th></tr></thead>
+        <tbody id="nw-scan-list"><tr><td colspan="4" class="muted">tekan Scan (WiFi bisa tersendat 1–2 s)</td></tr></tbody></table>
+      <h3 class="small">Tersimpan</h3>
+      <table class="tbl small"><thead><tr><th>SSID</th><th>Password</th><th>Sumber</th></tr></thead>
+        <tbody id="nw-saved"><tr><td colspan="3" class="muted">–</td></tr></tbody></table>
+      <p class="muted small">Klik baris untuk mengisi SSID. Semua jaringan tersimpan dipakai otomatis saat Pi menyala.</p>
+      <div class="form">
+        <label>SSID <input id="nw-f-ssid" maxlength="32" autocomplete="off"></label>
+        <label>Password WiFi <input id="nw-f-pw" type="password" maxlength="63" autocomplete="new-password"
+          placeholder="kosongkan untuk jaringan terbuka"></label>
+        <label>Password web (konfirmasi) <input id="nw-f-web" type="password" autocomplete="current-password"></label>
+        <label class="small"><input id="nw-f-inet" type="checkbox" checked> Wajib ada internet (Tailscale tetap bisa)</label>
+      </div>
+      <button id="nw-add" class="btn">Simpan</button>
+      <button id="nw-connect" class="btn">Sambungkan sekarang</button>
+      <button id="nw-del" class="btn danger">Hapus</button>
+      <p id="nw-msg" class="small t-warn"></p>
+      <p class="muted small">Pindah jaringan memakai pengaman: kalau dalam 45 s tidak tersambung, Pi kembali otomatis ke
+        jaringan semula. Koneksi web putus sebentar saat berpindah; buka lagi lewat Tailscale (100.65.43.47).</p>
+    </div>
+  </div>
+</section>
+
 <section id="tab-nav" class="tab"><div class="card"><h2>Navigasi &amp; Log</h2>
   <p class="muted">Menyusul: peta, scan LIDAR, kamera, 4 ruangan tujuan, log.</p></div></section>
 </main>
