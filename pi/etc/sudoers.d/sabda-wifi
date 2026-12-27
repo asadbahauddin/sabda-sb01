@@ -1,0 +1,1 @@
+asad ALL=(root) NOPASSWD: /usr/local/sbin/sabda-wifi
